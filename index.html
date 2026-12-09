@@ -635,6 +635,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
   <div class="panel" style="margin-bottom:16px">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">20 niveaux / 6 rangs</h3>
       <button class="btn ghost sm" style="margin-left:auto" id="p-edit">✎ Éditer les récompenses</button></div>
+    <div style="margin-top:10px"><button class="btn ghost sm" onclick="resetProgress()">↺ Repartir niveau 1 (historique conservé)</button></div>
     <div class="dim" style="font-size:12px;margin:10px 0">Calibrage : une séance ≈ 17-20 séries ≈ 220-250 XP → 4 séances/semaine ≈ 900-1 000 XP.
       Avec le programme salle, tu montes un peu plus vite qu'avant : rang C vers les semaines 5-6 · rang B vers le 3<sup>e</sup> mois · rang S après ≈ 10 mois de constance.</div>
     <div id="p-table"></div>
@@ -1138,10 +1139,11 @@ window.addEventListener('beforeunload',()=>{if(_saveT)save();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&_saveT)save();});
 
 /* ====================== CALC ====================== */
-function totalXP(){ return S.archive.reduce((a,h)=>a+(h.xp||0),0); }
+function arcP(){return S.resetDate?S.archive.filter(h=>h.date>=S.resetDate):S.archive;}
+function totalXP(){ return arcP().reduce((a,h)=>a+(h.xp||0),0); }
 function zonePts(){
   const t={}; ZONES.forEach(z=>t[z.id]=0);
-  S.archive.forEach(h=>{ if(h.zones) ZONES.forEach(z=>{ if(h.zones[z.id]) t[z.id]+=h.zones[z.id]; }); });
+  arcP().forEach(h=>{ if(h.zones) ZONES.forEach(z=>{ if(h.zones[z.id]) t[z.id]+=h.zones[z.id]; }); });
   return t;
 }
 function isoWeekId(d){
@@ -2217,7 +2219,7 @@ function renderHistory(){
   if(!weeks.length){ch.style.display='none';lg.innerHTML='';emp.style.display='block';return;}
   ch.style.display='block';emp.style.display='none';lg.innerHTML='';
   const zw={};
-  S.archive.forEach(h=>{if(!weeks.includes(h.weekId))return;Object.entries(h.zones||{}).forEach(([z,pts])=>{zw[z]=zw[z]||{};zw[z][h.weekId]=(zw[z][h.weekId]||0)+pts;});});
+  arcP().forEach(h=>{if(!weeks.includes(h.weekId))return;Object.entries(h.zones||{}).forEach(([z,pts])=>{zw[z]=zw[z]||{};zw[z][h.weekId]=(zw[z][h.weekId]||0)+pts;});});
   const series=ZONES.filter(z=>zw[z.id]);
   ch.innerHTML='<div class="sparkgrid">'+series.map(z=>{
     const vals=weeks.map(w=>zw[z.id][w]||0);
@@ -2621,6 +2623,14 @@ function editFolder(i){
       S.sessions.forEach(x=>{if(folderOf(x)===old)x.folder='';});
       if(S.folderIcons)delete S.folderIcons[old];save();renderSessions();toast('Dossier dissous.');});};
 }
+function resetProgress(){
+  uiConfirm('Repartir niveau 1 ? Niveau, XP, rangs de zone, attributs et cycle de programme (semaine 1) repartent de zéro à partir d\'aujourd\'hui. Tout l\'historique reste conservé : archives, records, pesées, calendrier. Un point de restauration est créé avant.',()=>{
+    const d=new Date(),today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    snap(JSON.stringify(S),'avant reset niveau');
+    S.resets=(S.resets||[]).concat([{date:today,xp:totalXP(),level:levelFromXP(totalXP()).level}]);
+    S.resetDate=today;S.progStart=today;S.lastLevel=1;
+    save();render();toast('Progression remise à zéro — niveau 1, historique intact.');});
+}
 function toggleFold(i){
   const k=_foldKeys[i];if(k==null)return;
   S.folds=S.folds||{};S.folds[k]=!S.folds[k];sfx('click');save();renderSessions();
@@ -2763,12 +2773,12 @@ syncHeadH();
 /* ====================== ATTRIBUTS RPG — calculés uniquement sur tes données réelles ====================== */
 function rpgStats(){
   const body=currentBodyweight(),best={};
-  S.archive.forEach(h=>(h.detail||[]).forEach(d=>{if(detailBW(d)||inferTech(d.name))return;const b=bestSetOf(d,h.bodyKg||body);if(!b)return;const k=exoKey(d.name);if(!best[k]||b.e>best[k])best[k]=b.e;}));
+  arcP().forEach(h=>(h.detail||[]).forEach(d=>{if(detailBW(d)||inferTech(d.name))return;const b=bestSetOf(d,h.bodyKg||body);if(!b)return;const k=exoKey(d.name);if(!best[k]||b.e>best[k])best[k]=b.e;}));
   const top=Object.values(best).sort((a,b)=>b-a).slice(0,3);
   const force=top.length?Math.round(top.reduce((a,b)=>a+b,0)/top.length/body*100):0;
-  const vol=S.archive.filter(h=>daysAgo(h.date)<=28).reduce((a,h)=>a+(h.volume||0),0);
-  const n56=S.archive.filter(h=>daysAgo(h.date)<=56&&h.sets>=3).length;
-  const tech=S.archive.reduce((a,h)=>a+(h.detail||[]).filter(d=>inferTech(d.name)).reduce((x,d)=>x+d.sets.length,0),0);
+  const vol=arcP().filter(h=>daysAgo(h.date)<=28).reduce((a,h)=>a+(h.volume||0),0);
+  const n56=arcP().filter(h=>daysAgo(h.date)<=56&&h.sets>=3).length;
+  const tech=arcP().reduce((a,h)=>a+(h.detail||[]).filter(d=>inferTech(d.name)).reduce((x,d)=>x+d.sets.length,0),0);
   const prs=prEvents().filter(x=>daysAgo(x.date)<=30).length;
   return [
     {n:'Force',v:force,max:200,show:force+' %',src:'moyenne des 3 meilleurs e1RM (hors poids de corps/technique) ÷ poids de corps '+body+' kg'},
