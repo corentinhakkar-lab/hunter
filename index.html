@@ -1327,7 +1327,11 @@ function renderBody(){
   const wk=weekAvgSeries();
   const lastAvg=wk[wk.length-1], prevAvg=wk.length>1?wk[wk.length-2]:null;
   const dW=prevAvg?lastAvg.avg-prevAvg.avg:null;
-  const dCol=dW==null?'var(--dim)':(dW>=0.05&&dW<=0.35?'var(--ok)':(dW>0.35?'var(--warn)':(dW<-0.05?'var(--bad)':'var(--dim)')));
+  const fd=w=>log.find(e=>isoWeekId(new Date(e.date+'T00:00:00'))===w).date;
+  const mon=ds=>{const d=new Date(ds+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d;};
+  const gap=prevAvg?Math.round((mon(fd(lastAvg.w))-mon(fd(prevAvg.w)))/6048e5):0;
+  const dLab=gap===1?'vs sem. −1':'vs '+(prevAvg?prevAvg.w.replace(/^\d+-/,''):'')+' (−'+gap+' sem.)';
+  const dCol=dW==null||gap!==1?'var(--dim)':(dW>=0.05&&dW<=0.35?'var(--ok)':(dW>0.35?'var(--warn)':(dW<-0.05?'var(--bad)':'var(--dim)')));
   // sparkline des pesées brutes (30 dernières)
   const pts=log.slice(-30);
   const vals=pts.map(p=>p.kg),lo=Math.min(...vals)-.5,hi=Math.max(...vals)+.5,last=pts.length-1;
@@ -1343,8 +1347,8 @@ function renderBody(){
   el.innerHTML=`<div class="pchip-row">
       <span class="wchip">Actuel <b>${cur.kg} kg</b> <span class="dim">(${fmtDateShort(cur.date)})</span></span>
       <span class="wchip">Moyenne semaine <b>${lastAvg.avg.toFixed(1)} kg</b></span>
-      ${dW!=null?`<span class="wchip" style="border-color:${dCol}">vs sem. −1 <b style="color:${dCol}">${dW>0?'+':''}${dW.toFixed(1)} kg</b></span>`:''}
-      <span class="wchip">${log.length} pesée${log.length>1?'s':''}</span>
+      ${dW!=null?`<span class="wchip" style="border-color:${dCol}">${dLab} <b style="color:${dCol}">${dW>0?'+':''}${dW.toFixed(1)} kg</b></span>`:''}
+      <span class="wchip" style="cursor:pointer" onclick="openBodyModal()">${log.length} pesée${log.length>1?'s':''} ›</span>
     </div>
     ${chart}`;
 }
