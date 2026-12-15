@@ -1348,27 +1348,34 @@ function renderBody(){
   else{
     const base=shown[shown.length-1],tb=tsOf(base);
     const rec=log.filter(e=>tsOf(e)>=tN-42*DAY&&tsOf(e)<=tN+DAY);
-    let slope,mode;
+    const w7=log.filter(e=>tsOf(e)>=tN-6*DAY&&tsOf(e)<=tN+DAY);
+    const baseKg=w7.length?w7.reduce((a,e)=>a+e.kg,0)/w7.length:base.kg,baseT=w7.length?tN:tb;
+    let slope=null;
     if(rec.length>=3&&tsOf(rec[rec.length-1])-tsOf(rec[0])>=14*DAY){
       const x0=tsOf(rec[0]),xs=rec.map(e=>(tsOf(e)-x0)/DAY),ys=rec.map(e=>e.kg),n=xs.length,mx=xs.reduce((a,b)=>a+b,0)/n,my=ys.reduce((a,b)=>a+b,0)/n;
       slope=xs.reduce((a,x,i)=>a+(x-mx)*(ys[i]-my),0)/xs.reduce((a,x)=>a+(x-mx)*(x-mx),0);
-      slope=Math.max(-0.5/7,Math.min(0.5/7,slope));mode='tendance';
-    }else{slope=0.2/7;mode='cible';}
-    const endKg=base.kg+slope*(T1-tb)/DAY;
-    const vals=shown.map(p=>p.kg).concat([endKg]),lo=Math.min(...vals)-.5,hi=Math.max(...vals)+.5;
+      slope=Math.max(-0.5/7,Math.min(0.5/7,slope));
+    }
+    const endKg=slope==null?null:baseKg+slope*(T1-baseT)/DAY;
+    const vals=shown.map(p=>p.kg).concat(endKg==null?[baseKg]:[baseKg,endKg]),lo=Math.min(...vals)-.5,hi=Math.max(...vals)+.5;
     const W=320,H=170,L=38,R=12,T=20,B=28,pw=W-L-R;
     const X=t=>L+(t-T0)/(T1-T0)*pw,Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
     const grid=[lo,(lo+hi)/2,hi].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="rgba(255,255,255,.12)"/><text x="${L-6}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity=".6" font-size="11">${v.toFixed(1)}</text>`).join('');
     let months='';for(let d=new Date(T0);d.getTime()<=T1;d.setDate(d.getDate()+1)){if(d.getDate()===1&&d.getTime()>T0){const x=X(d.getTime());months+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" stroke="rgba(255,255,255,.07)"/><text x="${x.toFixed(1)}" y="${H-8}" text-anchor="middle" fill="currentColor" fill-opacity=".6" font-size="10.5">${d.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')}</text>`;}}
     const xT=X(tN),today=`<line x1="${xT.toFixed(1)}" x2="${xT.toFixed(1)}" y1="${T-4}" y2="${H-B}" stroke="var(--acc)" stroke-opacity=".55" stroke-dasharray="3 3"/><text x="${xT.toFixed(1)}" y="${T-8}" text-anchor="middle" fill="var(--acc)" font-size="10.5" font-weight="700">Aujourd'hui</text>`;
     const line=shown.length>1?`<polyline points="${shown.map(p=>X(tsOf(p)).toFixed(1)+','+Y(p.kg).toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`:'';
-    const proj=`<line x1="${X(tb).toFixed(1)}" y1="${Y(base.kg).toFixed(1)}" x2="${X(T1).toFixed(1)}" y2="${Y(endKg).toFixed(1)}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="5 4" stroke-opacity=".8"/><circle cx="${X(T1).toFixed(1)}" cy="${Y(endKg).toFixed(1)}" r="3.5" fill="none" stroke="var(--acc)" stroke-width="2"/><text x="${(X(T1)-4).toFixed(1)}" y="${(Y(endKg)-9).toFixed(1)}" text-anchor="end" fill="currentColor" font-size="11" font-weight="700">≈ ${endKg.toFixed(1)}</text>`;
+    const avgPt=w7.length>1?`<path d="M${X(baseT).toFixed(1)} ${(Y(baseKg)-5).toFixed(1)} l5 5 l-5 5 l-5 -5z" fill="none" stroke="#F4C15D" stroke-width="1.8"/>`:'';
+    const proj=endKg==null
+      ?avgPt+`<text x="${(X(tN)+(X(T1)-X(tN))/2).toFixed(1)}" y="${(Y(baseKg)+4).toFixed(1)}" text-anchor="middle" fill="currentColor" fill-opacity=".65" font-size="11.5" font-style="italic">Pas assez de recul</text>`
+      :avgPt+`<line x1="${X(baseT).toFixed(1)}" y1="${Y(baseKg).toFixed(1)}" x2="${X(T1).toFixed(1)}" y2="${Y(endKg).toFixed(1)}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="5 4" stroke-opacity=".8"/><circle cx="${X(T1).toFixed(1)}" cy="${Y(endKg).toFixed(1)}" r="3.5" fill="none" stroke="var(--acc)" stroke-width="2"/><text x="${(X(T1)-4).toFixed(1)}" y="${(Y(endKg)-9).toFixed(1)}" text-anchor="end" fill="currentColor" font-size="11" font-weight="700">≈ ${endKg.toFixed(1)}</text>`;
     let lx=1e9;const lab=new Set();for(let i=shown.length-1;i>=0;i--){const x=X(tsOf(shown[i]));if(lx-x>=30||i===shown.length-1){lab.add(i);lx=x;}}
     const dots=shown.map((p,i)=>`<circle cx="${X(tsOf(p)).toFixed(1)}" cy="${Y(p.kg).toFixed(1)}" r="3.5" fill="${i===shown.length-1?'#F4C15D':'var(--acc)'}"/>`+(lab.has(i)?`<text x="${X(tsOf(p)).toFixed(1)}" y="${(Y(p.kg)+17).toFixed(1)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">${p.kg}</text>`:'')).join('');
-    const wk=slope*7,sgn=wk>=0?'+':'−';
-    const why=mode==='tendance'?`régression linéaire sur ${rec.length} pesées des 42 derniers jours : pente ${sgn}${Math.abs(wk).toFixed(2).replace('.',',')} kg/sem (plafonnée à ±0,5)`:`cible lean bulk +0,2 kg/sem depuis ta dernière pesée (il faut 3 pesées sur 14 jours minimum pour calculer une tendance)`;
+    const avgTxt=w7.length>1?`Départ de l'estimation : moyenne des ${w7.length} pesées des 7 derniers jours (◇ = ${baseKg.toFixed(1).replace('.',',')} kg)`:`Départ de l'estimation : ta dernière pesée (aucune autre pesée dans les 7 derniers jours)`;
+    let why;
+    if(slope==null)why=`Pas assez de recul pour estimer : il faut au moins 3 pesées réparties sur 14 jours minimum (tu en as ${rec.length} sur ${rec.length?Math.round((tsOf(rec[rec.length-1])-tsOf(rec[0]))/DAY):0} jour(s) sur les 42 derniers).`;
+    else{const wk=slope*7;why=`${avgTxt}. Pente : régression linéaire sur ${rec.length} pesées des 42 derniers jours, ${wk>=0?'+':'−'}${Math.abs(wk).toFixed(2).replace('.',',')} kg/sem (plafonnée à ±0,5) → ≈ ${endKg.toFixed(1)} kg le ${dfmt(T1)}.`;}
     chart=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin-top:8px" aria-label="Poids de corps : 3 mois passés, estimation sur 3 mois">${grid}${months}${today}${line}${proj}${dots}</svg>
-      <div class="dim" style="font-size:11.5px;margin-top:6px">Fenêtre : 3 mois avant / 3 mois après aujourd'hui (les pesées plus anciennes restent dans l'historique). Pointillés = estimation indicative, pas une prévision : ${why} → ≈ ${endKg.toFixed(1)} kg le ${dfmt(T1)}.</div>`;
+      <div class="dim" style="font-size:11.5px;margin-top:6px">Fenêtre : 3 mois avant / 3 mois après aujourd'hui (pesées plus anciennes dans l'historique). Pointillés = estimation indicative, pas une prévision. ${why}</div>`;
   }
   el.innerHTML=`<div class="pchip-row">
       <span class="wchip">Actuel <b>${cur.kg} kg</b> <span class="dim">(${fmtDateShort(cur.date)})</span></span>
