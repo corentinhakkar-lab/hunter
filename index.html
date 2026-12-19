@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SYSTÈME — Entraînement</title>
+<!-- v3.4 : dates en heure locale (raid après minuit daté de la veille), ordre des migrations v5/v6, « -Infinity kg » sur l'haltéro, barre live = séries réellement validées, verrou d'écran unique, points de restauration allégés + repli si stockage plein, sauvegarde illisible mise de côté, textes XP/rangs alignés sur le code -->
 <!-- v3.3 : XP stricte (reps requises, bonus complet = ≥ 50 % des séries par exo), points de restauration auto, import contrôlé, alerte d'échec de sauvegarde, attributs RPG réels, fix poids de corps, SEED = sauvegarde 08/12 — v3.2.1 : en-tête opaque sur une seule ligne (menu défilant horizontalement sur mobile), seul le bandeau TEMPS/VOLUME/SÉRIES/XP reste collant pendant un raid — le résumé de séance défile normalement -->
 <!-- v3.2 : onglet Activité (calendrier mensuel + stats + PR 30 j + série de semaines), dossiers de séances repliables (champ « folder »), entraînement libre, barre live collante (temps/volume/séries/XP + progression), minuteur de repos circulaire (+30 s / Passer / série suivante), colonne PREV cliquable par série — aucune donnée existante modifiée -->
 <!-- v3.0 : programme 100 % salle — Haut/Bas ×2, 4 séances de 60' (migration progVersion 3, archives conservées) — v2.4 : alarme <audio> + historique pesées — v2.2 : thème allégé — v2.1 : poids de corps, suggestion progression, icône iPhone/PWA -->
@@ -518,7 +519,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
     <button data-s="history">Archives</button>
     <button data-s="guide">Système</button>
   </nav>
-  <button id="snd" title="Sons on/off">🔊</button>
+  <button id="snd" title="Sons on/off" aria-label="Activer ou couper les sons">🔊</button>
 </header>
 <main>
 
@@ -653,7 +654,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
   </div>
   <div class="panel"><h3>Rangs de zone corporelle</h3>
     <div class="dim" style="font-size:12.5px;margin-bottom:10px">Chaque série validée crédite les points de zone de l'exercice (2 pts zone principale, 1 pt secondaire — modifiables par exercice via ✎).
-      Exemple : une Salle 1 complète ≈ 14 pts quadriceps → rang D quadris après ~4 séances jambes.</div>
+      Exemple : un Bas A complet = 19 pts quadriceps (épaulé 5 × 1 + squat 4 × 2 + presse 3 × 2) → rang D quadris (50 pts) dès la 3<sup>e</sup> séance Bas A.</div>
     <table><thead><tr><th>Rang</th><th>Points requis (≥)</th><th>≈ Équivalent</th></tr></thead>
     <tbody id="p-zones"></tbody></table>
   </div>
@@ -683,7 +684,8 @@ details.rcard[open] .chev{transform:rotate(90deg)}
   <div class="panel" style="margin-bottom:16px"><h3>Règles d'XP</h3>
     <p class="muted" style="line-height:1.8">
     <b>+10 XP</b> par série validée (✓) pendant un raid — <b>+5 XP</b> sur les exercices techniques (arraché, épaulé) : séries courtes, non fatigantes, elles ne doivent pas gonfler ta progression de rang.<br>
-    <b>+50 XP</b> de bonus « séance complète » si chaque exercice du raid a au moins une série validée.<br>
+    <b>+50 XP</b> de bonus « séance complète » si, pour <i>chaque</i> exercice du raid, au moins la moitié des séries prévues est validée avec ses reps (ex. 2 sur 3, 2 sur 4, 3 sur 5).<br>
+    <b>Série validée :</b> ✓ coché <i>et</i> nombre de reps saisi. Une série cochée sans reps ne compte ni en XP, ni en volume, ni dans le compteur de séries.<br>
     <b>Zones corporelles :</b> chaque série validée ajoute les points de zone définis sur l'exercice (modifiables via ✎). Les zones montent en rang : E (0) · D (50) · C (120) · B (250) · A (420) · S (650).<br>
     <b>Niveau & rang du joueur :</b> calculés sur l'XP totale des raids archivés. Abandonner un raid ne rapporte rien.<br>
     <b>Échauffement :</b> checklist au début de chaque raid (0 XP) — cardio léger, mobilité, puis séries d'approche progressives sur le premier exercice lourd. Les séries d'approche ne se saisissent pas comme séries de travail.</p>
@@ -1005,6 +1007,9 @@ const XP_SET=10, XP_TECH=5, XP_FULL=50;
 /* ====================== ÉTAT / PERSISTENCE ====================== */
 const STORE='sl_training_v1';
 function uid(){return Math.random().toString(36).slice(2,9)}
+/* Date du jour en heure LOCALE (AAAA-MM-JJ). toISOString() donne la date UTC : en France, un raid
+   fini entre minuit et 1 h (2 h l'été) était daté de la veille alors que sa semaine ISO était locale. */
+function todayStr(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function exo(name,target,rest,intensity,variant,zones,defSets,opts){
   return Object.assign({id:uid(),name,target,rest,intensity,variant,zones,defSets},opts||{});
 }
@@ -1087,16 +1092,8 @@ function migrateState(){
   if((S.progVersion||0)<3){
     S.sessions=defaultSessions();
     S.progVersion=3;
-    S.progStart=new Date().toISOString().slice(0,10);   // nouveau cycle de 12 semaines
+    S.progStart=todayStr();   // nouveau cycle de 12 semaines
     _programUpdated=true;
-  }
-  /* v6 — exos de gainage/abdos retirés du « poids de corps » : volume et e1RM corrigés */
-  if((S.progVersion||0)<6){
-    const BADW=['relevé de jambes','relevé de genoux','leg raise','ab wheel','roulette','suspendu'];
-    (S.archive||[]).forEach(h=>(h.detail||[]).forEach(d=>{
-      if(d.bw===true&&BADW.some(w=>String(d.name||'').toLowerCase().includes(w))){d.bw=false;
-        (d.sets||[]).forEach(st=>{h.volume=Math.max(0,(h.volume||0)-(h.bodyKg||BODY_DEFAULT)*(parseFloat(st.r)||0));});}}));
-    S.progVersion=6;
   }
   /* v4 — haltérophilie : Haut A et Bas A s'ouvrent sur un mouvement olympique (arraché debout,
      épaulé debout). Le développé militaire et le squat barre RESTENT dans le programme : ce sont
@@ -1113,12 +1110,31 @@ function migrateState(){
     S.progVersion=5;
     _programUpdated=true;
   }
+  /* v6 — exos de gainage/abdos retirés du « poids de corps » : volume et e1RM corrigés.
+     (placé APRÈS v5 : avant, un état en v3/v4 passait directement en v6 et sautait la mise à jour v5) */
+  if((S.progVersion||0)<6){
+    const BADW=['relevé de jambes','relevé de genoux','leg raise','ab wheel','roulette','suspendu'];
+    (S.archive||[]).forEach(h=>(h.detail||[]).forEach(d=>{
+      if(d.bw===true&&BADW.some(w=>String(d.name||'').toLowerCase().includes(w))){d.bw=false;
+        (d.sets||[]).forEach(st=>{h.volume=Math.max(0,(h.volume||0)-(h.bodyKg||BODY_DEFAULT)*(parseFloat(st.r)||0));});}}));
+    S.progVersion=6;
+  }
 }
-/* Données embarquées : sauvegarde du 2026-07-15 — utilisée uniquement si ce navigateur n'a encore aucune donnée */
+/* Données embarquées : sauvegarde du 08/12/2026 (cf. en-tête v3.3) — utilisée uniquement si ce navigateur n'a encore aucune donnée */
 const SEED={"sessions":[{"id":"bs3c74h","key":"hautA","name":"Haut A — Poussée","loc":"salle","color":"#EF854B","note":"Arraché debout en ouverture (10 min max), puis le militaire lourd. Le prix de l'haltéro : militaire à 3 séries au lieu de 4 et rowing à 3 — c'est ce qui fait tenir la séance en 50 minutes.","exos":[{"id":"173fkqy","name":"Arraché debout (power snatch)","target":"5 × 2","rest":"90\"","intensity":"technique · 60-75 % · stop 1re rep ratée","variant":null,"zones":{"epaules":1,"dos":1,"quadris":1},"defSets":5,"tech":true,"bw":false},{"id":"2tveiq8","name":"Développé militaire debout","target":"3 × 5-8","rest":"90","intensity":"RIR 1-2","variant":null,"zones":{"epaules":2,"triceps":1},"defSets":3,"bw":false},{"id":"31w1y5r","name":"Développé couché haltères incliné","target":"3 × 6-10","rest":"90","intensity":"RIR 1-2","variant":null,"zones":{"epaules":1,"pecs":2,"triceps":1},"defSets":3,"bw":false},{"id":"7c0ndws","name":"Rowing barre supination","target":"3 × 6-10","rest":"75","intensity":"RIR 1-2","variant":null,"zones":{"dos":2,"biceps":1},"defSets":3,"bw":false},{"id":"pwdsk1f","name":"Superset : élévations latérales + face pull","target":"3 × 12-20 / 3 × 15-20","rest":"60\"","intensity":"RIR 0-1","variant":null,"zones":{"epaules":2,"dos":1},"defSets":3,"bw":false},{"id":"dez5who","name":"Extension triceps corde","target":"3 × 10-15","rest":"45","intensity":"RIR 0-1","variant":null,"zones":{"triceps":2},"defSets":3,"bw":false},{"id":"2xx3a4q","name":"Relevé de jambes suspendu","target":"3 × 10-15","rest":"60\"","intensity":"RIR 0-1","variant":null,"zones":{"abdos":2},"defSets":3,"bw":true}]},{"id":"5evk9l2","key":"basA","name":"Bas A — Quadriceps","loc":"salle","color":"#7FC8A0","note":"Épaulé debout d'abord, jamais à l'échec : 5 × 2, 90 s de repos, on arrête dès qu'une rep casse. Il sert aussi d'échauffement spécifique au squat, qui reste l'exercice lourd du jour (3 min de repos).","exos":[{"id":"ft4g8y3","name":"Épaulé debout (power clean)","target":"5 × 2","rest":"75","intensity":"technique · 60-75 % · stop 1re rep ratée","variant":null,"zones":{"dos":1,"quadris":1,"ischios":1},"defSets":5,"tech":true,"bw":false},{"id":"6nhohd8","name":"Squat barre","target":"4 × 5-8","rest":"90","intensity":"RIR 1-2","variant":null,"zones":{"quadris":2,"ischios":1},"defSets":4,"bw":false},{"id":"e330oxc","name":"Presse à cuisses 1 jambe","target":"3 × 10-12","rest":"60","intensity":"RIR 1","variant":null,"zones":{"quadris":2,"ischios":1},"defSets":3,"bw":false},{"id":"w574enh","name":"Leg curl assis 1 jambe","target":"3 × 10-15","rest":"60","intensity":"RIR 0-1","variant":null,"zones":{"ischios":2},"defSets":3,"bw":false},{"id":"vlsyj82","name":"Cossack squat + iso","target":"4 × 10-15","rest":"45","intensity":"RIR 0-1","variant":null,"zones":{"mollets":2},"defSets":4,"bw":false},{"id":"hjtw133","name":"Crunch câble","target":"2 × 12-15","rest":"60\"","intensity":"RIR 1","variant":null,"zones":{"abdos":2},"defSets":2,"bw":false}]},{"id":"v2wj7wb","key":"hautB","name":"Haut B — Tirage","loc":"salle","color":"#D9A441","note":"Journée du dos et des bras. Traction lestée en premier tant que tu es frais : c'est ton meilleur levier pour la largeur (V-taper).","exos":[{"id":"tgqooah","name":"Tractions lestées","target":"4 × 6-10","rest":"2'","intensity":"RIR 1-2","variant":null,"zones":{"dos":2,"biceps":1},"defSets":4,"bw":true},{"id":"ie58cgs","name":"Développé couché haltères","target":"4 × 8-12","rest":"90","intensity":"RIR 1","variant":null,"zones":{"pecs":2,"triceps":1},"defSets":4,"bw":false},{"id":"qnlgchn","name":"Tirage vertical prise large, pause 1\" en bas","target":"3 × 10-12","rest":"90\"","intensity":"RIR 1","variant":null,"zones":{"dos":2,"biceps":1},"defSets":3,"bw":false},{"id":"dxkgrim","name":"Superset : élévations latérales + frontale","target":"3 × 12-20 / 3 × 15-20","rest":"60\"","intensity":"RIR 0","variant":null,"zones":{"epaules":2,"dos":1},"defSets":3,"bw":false},{"id":"ibti06n","name":"Superset : curl incliné + curl marteau","target":"3 × 10-12 chaque","rest":"60\"","intensity":"RIR 0-1","variant":null,"zones":{"biceps":2},"defSets":3,"bw":false},{"id":"2x5092k","name":"Ab wheel","target":"3 × 10-12","rest":"60","intensity":"RIR 1","variant":null,"zones":{"abdos":2},"defSets":3,"bw":false}]},{"id":"3f05jwg","key":"basB","name":"Bas B — Chaîne postérieure","loc":"salle","color":"#E5654E","note":"Le RDL est l'exercice lourd du jour : dos gainé, bassin qui recule, étirement contrôlé des ischios. Complète le squat de Bas A.","exos":[{"id":"6r81t4k","name":"Soulevé de terre roumain","target":"4 × 6-10","rest":"2'30","intensity":"RIR 1-2","variant":null,"zones":{"ischios":2,"dos":1},"defSets":4},{"id":"71qbpej","name":"Squat gobelet ou hack squat","target":"3 × 10-12","rest":"2'","intensity":"RIR 1","variant":null,"zones":{"quadris":2},"defSets":3},{"id":"chv9oi4","name":"Ext lombaire 1 jambe","target":"3 × 10-15","rest":"60","intensity":"RIR 0-1","variant":null,"zones":{"abdos":1,"ischios":2},"defSets":3,"bw":false},{"id":"vbx1lh5","name":"Rotation hanche","target":"4 × 12-20","rest":"45","intensity":"RIR 0-1","variant":null,"zones":{"ischios":1},"defSets":4,"bw":false},{"id":"20ajp8n","name":"Hip flexor","target":"3 × 8-12","rest":"60\"","intensity":"contrôle","variant":null,"zones":{"dos":1,"abdos":1,"quadris":1},"defSets":3,"bw":true}]},{"id":"ozixbgt","name":"Séance maison","loc":"bureau","color":"#ff6a00","note":"Séance rééducation","folder":"Maison 🏠","exos":[{"id":"1b3k4cj","name":"Développe couché haltères","target":"3 × 8-12","rest":"45","intensity":"RIR 1","variant":null,"zones":{"pecs":2},"defSets":3,"bw":false},{"id":"m104o4z","name":"Rowing horizontal","target":"3 × 12-15","rest":"45","intensity":"RIR 1","variant":null,"zones":{"dos":2,"biceps":1},"defSets":3,"bw":false},{"id":"rqvabzm","name":"Développé militaire haltères","target":"3 × 10-12","rest":"45","intensity":"RIR 1","variant":null,"zones":{"epaules":2,"triceps":1},"defSets":3,"bw":false},{"id":"ak2y5uk","name":"Élévation latérale","target":"3 × 15-20","rest":"45","intensity":"RIR 1","variant":null,"zones":{"epaules":2},"defSets":3,"bw":false},{"id":"kbbuw38","name":"Curl biceps","target":"3 × 12-15","rest":"30","intensity":"RIR 1","variant":null,"zones":{"biceps":2},"defSets":3,"bw":false},{"id":"1u3kj1d","name":"Curl marteau","target":"3 × 12-15","rest":"30","intensity":"RIR 1","variant":null,"zones":{"biceps":2},"defSets":2,"bw":false},{"id":"16e7w28","name":"Extension vertical","target":"3 × 12-15","rest":"30","intensity":"RIR 1","variant":null,"zones":{"triceps":2},"defSets":3,"bw":false},{"id":"7c79r6g","name":"Skull crusher","target":"3 × 12-15","rest":"30","intensity":"RIR 1","variant":null,"zones":{"triceps":2},"defSets":2,"bw":false},{"id":"ux4rsh3","name":"Pompes","target":"3 × 12-15","rest":"60","intensity":"RIR 1","variant":null,"zones":{"epaules":1,"pecs":2,"triceps":1},"defSets":3,"bw":true},{"id":"u2pcoh7","name":"Extension lombaire","target":"3 × 15-20","rest":"60","intensity":"RIR 1","variant":null,"zones":{"dos":2},"defSets":3,"bw":false}]},{"id":"2gpb8al","name":"Bas du corps","loc":"bureau","color":"#8fa7ff","note":"","folder":"Maison 🏠","exos":[{"id":"bz5wkx3","name":"Relevé de genoux","target":"4 × 20","rest":"30","intensity":"RIR 1","variant":null,"zones":{"abdos":1,"quadris":2},"defSets":4,"bw":true},{"id":"tc2lgqo","name":"Squat","target":"4 × 15","rest":"60","intensity":"RIR 1","variant":null,"zones":{"quadris":2},"defSets":4,"bw":true},{"id":"uxow1ig","name":"Leg extension élastique","target":"4 × 12","rest":"45","intensity":"RIR 1","variant":null,"zones":{"quadris":2},"defSets":4,"bw":false},{"id":"xi2md03","name":"Abducteurs","target":"3 × 20","rest":"30","intensity":"RIR 1","variant":null,"zones":{"ischios":2},"defSets":3,"bw":false},{"id":"pxfyi65","name":"Tabata chaise","target":"4 x 30","rest":"90\"","intensity":"RIR 1","variant":null,"zones":{"quadris":2,"ischios":2},"defSets":1,"bw":false}]}],"archive":[{"id":"2w82vlg","date":"2026-06-15","weekId":"2026-S25","name":"Bureau 1 — Pull + bras","variant":"A","rotWeek":3,"durationMin":36,"sets":18,"volume":1020,"xp":230,"full":true,"zones":{"dos":19,"biceps":12,"triceps":11,"epaules":6,"abdos":3},"detail":[{"name":"Tractions : 5 × max−1 (myo-reps si >12)","target":"40-50 reps totales","sets":[{"w":"1","r":"14"},{"w":"1","r":"13"},{"w":"1","r":"10"},{"w":"1","r":"10"}]},{"name":"Rowing élastique, pause 1\" en contraction","target":"4 × 15-20","sets":[{"w":"1","r":"12"},{"w":"1","r":"12"},{"w":"1","r":"12"},{"w":"1","r":"12"}]},{"name":"Superset : curl élastique + extension triceps élastique","target":"4 × 15-20 chaque","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Tirage face élastique (arrière épaule)","target":"3 × 20","sets":[{"w":"1","r":"25"},{"w":"1","r":"25"},{"w":"1","r":"25"}]},{"name":"Pull Over Slam Ball","target":"3 × 10-12","sets":[{"w":"10","r":"15"},{"w":"10","r":"12"},{"w":"10","r":"10"}]}]},{"id":"0yq60to","date":"2026-06-17","weekId":"2026-S25","name":"Salle 1 — Jambes","variant":"A","rotWeek":3,"durationMin":32,"sets":13,"volume":4824,"xp":180,"full":true,"zones":{"quadris":14,"ischios":13,"mollets":6,"abdos":6},"detail":[{"name":"Squat barre","target":"4 × 6-8","sets":[{"w":"80","r":"6"},{"w":"100","r":"6"},{"w":"100","r":"6"},{"w":"105","r":"6"}]},{"name":"Fentes marchées haltères","target":"3 × 10/jambe","sets":[{"w":"40","r":"12"},{"w":"40","r":"12"},{"w":"40","r":"12"}]},{"name":"Superset : leg curl assis + mollets debout","target":"3 × 10-12 / 3 × 12-15","sets":[{"w":"29","r":"12"},{"w":"29","r":"12"},{"w":"29","r":"12"}]},{"name":"Crunch câble ou roulette abdos","target":"2 × 12-15","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]}]},{"id":"gafzrzd","date":"2026-06-22","weekId":"2026-S26","name":"Bureau 3 — Jambes post.","variant":"A","rotWeek":4,"durationMin":35,"sets":13,"volume":1805,"xp":180,"full":true,"zones":{"quadris":11,"ischios":16,"mollets":6},"detail":[{"name":"Split squat bulgare, tempo 3-1-1","target":"4 × 10-12/jambe","sets":[{"w":"10","r":"10"},{"w":"14","r":"10"},{"w":"16","r":"10"},{"w":"16","r":"10"}]},{"name":"Soulevé de terre roumain unilatéral","target":"3 × 12/jambe","sets":[{"w":"16","r":"12"},{"w":"16","r":"12"},{"w":"16","r":"12"}]},{"name":"Leg curl élastique ou nordic excentrique","target":"3 × 8-10","sets":[{"w":"1","r":"15"},{"w":"1","r":"15"},{"w":"1","r":"15"}]},{"name":"Superset : mollets unilatéral + sissy squat","target":"3 × 15-20 / 2 × 12","sets":[{"w":"16","r":"15"},{"w":"16","r":"12"},{"w":"16","r":"12"}]}]},{"id":"9thnbo6","date":"2026-06-23","weekId":"2026-S26","name":"Bureau 1 — Pull + bras","variant":"A","rotWeek":4,"durationMin":44,"sets":23,"volume":2216,"xp":280,"full":true,"zones":{"dos":29,"biceps":18,"triceps":11,"epaules":6,"abdos":3},"detail":[{"name":"Tractions : 5 × max−1 (myo-reps si >12)","target":"40-50 reps totales","sets":[{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"}]},{"name":"Rowing, pause 1\" en contraction","target":"4 × 15-20","sets":[{"w":"16","r":"15"},{"w":"18","r":"15"},{"w":"18","r":"12"}]},{"name":"Superset : curl + extension triceps","target":"4 × 15-20 chaque","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Tirage face élastique (arrière épaule)","target":"3 × 20","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Pull Over Slam Ball","target":"3 × 10-12","sets":[{"w":"20","r":"10"},{"w":"20","r":"10"},{"w":"20","r":"10"}]}]},{"id":"tdk3o6a","date":"2026-06-26","weekId":"2026-S26","name":"Salle 1 — Jambes","variant":"A","rotWeek":4,"durationMin":36,"sets":4,"volume":880,"xp":40,"full":false,"zones":{"quadris":8,"ischios":4},"detail":[{"name":"Squat barre","target":"4 × 6-8","sets":[{"w":"100","r":"3"},{"w":"110","r":"3"},{"w":"120","r":"1"},{"w":"130","r":"1"}]}]},{"id":"ev9khgz","date":"2026-06-29","weekId":"2026-S27","name":"Salle 1 — Jambes","variant":"B","rotWeek":5,"durationMin":29,"sets":12,"volume":2546,"xp":170,"full":true,"zones":{"quadris":14,"ischios":13,"dos":3,"abdos":4},"detail":[{"name":"Squat barre","target":"4 × 6-8","sets":[{"w":"100","r":"2"},{"w":"110","r":"2"},{"w":"120","r":"2"},{"w":"130","r":"2"}]},{"name":"Fentes marchées haltères","target":"3 × 10/jambe","sets":[{"w":"50","r":"1"},{"w":"60","r":"1"},{"w":"60","r":"1"}]},{"name":"Soulevé de terre roumain","target":"3 × 8-10","sets":[{"w":"40","r":"12"},{"w":"40","r":"12"},{"w":"40","r":"12"}]},{"name":"Crunch câble ou roulette abdos","target":"2 × 12-15","sets":[{"w":"1","r":"8"},{"w":"1","r":"8"}]}]},{"id":"zkz793a","date":"2026-07-02","weekId":"2026-S27","name":"Bureau 1 — Pull + bras","variant":null,"durationMin":51,"sets":24,"volume":1972,"xp":290,"full":true,"zones":{"dos":31,"biceps":21,"triceps":11,"epaules":6,"abdos":3},"detail":[{"name":"Tractions : 5 × 5","target":"40-50 reps totales","sets":[{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"},{"w":"1","r":"5"}]},{"name":"Rowing, pause 1\" en contraction","target":"4 × 15-20","sets":[{"w":"16","r":"15"},{"w":"16","r":"15"},{"w":"16","r":"13"},{"w":"16","r":"13"}]},{"name":"Superset : curl + extension triceps","target":"4 × 15-20 chaque","sets":[{"w":"12","r":"12"},{"w":"12","r":"12"},{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Superset : Face Pull + Curl Marteau","target":"3 × 25 + 10/10","sets":[{"w":"14","r":"10"},{"w":"14","r":"10"},{"w":"14","r":"10"}]},{"name":"Pull Over Slam Ball","target":"3 × 10-12","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]}]},{"id":"eu8yhgp","date":"2026-07-03","weekId":"2026-S27","name":"Salle 1 — Jambes","variant":"B","durationMin":74,"sets":10,"volume":3370,"xp":100,"full":false,"zones":{"quadris":14,"ischios":13,"dos":3},"detail":[{"name":"Squat barre","target":"4 × 6-8","sets":[{"w":"100","r":"2"},{"w":"110","r":"2"},{"w":"120","r":"2"},{"w":"130","r":"2"}]},{"name":"Fentes marchées haltères","target":"3 × 10/jambe","sets":[{"w":"29","r":"10"},{"w":"36","r":"10"},{"w":"36","r":"10"}]},{"name":"Soulevé de terre roumain","target":"3 × 8-10","sets":[{"w":"40","r":"12"},{"w":"40","r":"12"},{"w":"40","r":"12"}]}]},{"id":"q90305b","date":"2026-07-06","weekId":"2026-S28","name":"Bureau 3 — Jambes post.","variant":null,"durationMin":38,"sets":13,"volume":1408,"xp":130,"full":false,"zones":{"quadris":11,"ischios":16,"mollets":6},"detail":[{"name":"Split squat bulgare haltères 2 × 10 kg, tempo 3-1-1","target":"4 × 10-12/jambe","sets":[{"w":"16","r":"10"},{"w":"18","r":"10"},{"w":"18","r":"10"},{"w":"18","r":"10"}]},{"name":"Soulevé de terre roumain unilatéral haltère 18 kg","target":"3 × 12/jambe","sets":[{"w":"18","r":"12"},{"w":"18","r":"12"},{"w":"18","r":"12"}]},{"name":"Leg curl élastique ou nordic excentrique","target":"3 × 8-10","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]},{"name":"Superset : mollets unilatéral + sissy squat","target":"3 × 15-20 / 2 × 12","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]}]},{"id":"ct72bzi","date":"2026-07-07","weekId":"2026-S28","name":"Bureau 2 — Push","variant":null,"durationMin":36,"sets":13,"volume":796,"xp":130,"full":false,"zones":{"pecs":17,"triceps":16,"epaules":6},"detail":[{"name":"Dips lestés (haltères dans sac à dos)","target":"4 × 8-12","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]},{"name":"Pompes déficit, haltères dans le sac à dos, tempo 3-0-1","target":"4 × 12-15","sets":[{"w":"1","r":"12"},{"w":"1","r":"12"},{"w":"1","r":"12"}]},{"name":"Superset : développé + élévations latérales","target":"4 × 15-20 chaque","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Superset : pompes diamant + skull crusher haltères — finisher","target":"2 × max / 2 × 12-15","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]}]},{"id":"aeofdyk","date":"2026-07-14","weekId":"2026-S29","name":"Salle 2 — Push","variant":null,"durationMin":45,"sets":18,"volume":3890,"xp":230,"full":true,"zones":{"epaules":19,"triceps":15,"pecs":6,"abdos":6},"detail":[{"name":"Développé militaire debout","target":"4 × 6-8 (sem. 1-2 : 8-10)","sets":[{"w":"30","r":"8"},{"w":"35","r":"8"},{"w":"40","r":"8"},{"w":"40","r":"8"}]},{"name":"Développé couché haltères incliné","target":"3 × 8-10","sets":[{"w":"22","r":"10"},{"w":"22","r":"10"},{"w":"22","r":"10"}]},{"name":"Superset : élévations frontales + latérales (assis au banc)","target":"4 × 12-15 / 4 × 12-15","sets":[{"w":"8","r":"12"},{"w":"6","r":"12"},{"w":"6","r":"12"},{"w":"6","r":"12"}]},{"name":"Extension triceps corde","target":"3 × 10-12","sets":[{"w":"36","r":"12"},{"w":"36","r":"12"},{"w":"36","r":"12"},{"w":"36","r":"12"}]},{"name":"Relevé de jambes suspendu","target":"3 × 12-15","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]}]},{"id":"ohits6q","date":"2026-07-15","weekId":"2026-S29","name":"Bureau 1 — Pull + bras","variant":null,"durationMin":51,"sets":14,"volume":918,"xp":140,"full":false,"zones":{"dos":14,"biceps":11,"triceps":8,"epaules":6},"detail":[{"name":"Tractions : 5 × max−1 (myo-reps si >12)","target":"40-50 reps totales","sets":[{"w":"1","r":"10"},{"w":"1","r":"10"},{"w":"1","r":"10"}]},{"name":"Rowing élastique, pause 1\" en contraction","target":"4 × 15-20","sets":[{"w":"1","r":"12"},{"w":"1","r":"12"},{"w":"1","r":"12"},{"w":"1","r":"12"}]},{"name":"Superset : curl élastique + extension triceps élastique","target":"4 × 15-20 chaque","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Tirage face élastique (arrière épaule)","target":"3 × 20","sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]}]},{"id":"wd4b7v2","date":"2026-07-28","weekId":"2026-S31","name":"Haut A — Poussée","variant":null,"durationMin":49,"sets":19,"volume":5300.0,"xp":240,"full":true,"zones":{"epaules":17,"triceps":13,"pecs":6,"dos":11,"biceps":4,"abdos":4},"detail":[{"name":"Développé militaire debout","target":"4 × 5-8","bw":false,"sets":[{"w":"40","r":"8"},{"w":"48","r":"6"},{"w":"48","r":"6"},{"w":"48","r":"6"}]},{"name":"Développé couché haltères incliné","target":"3 × 6-10","bw":false,"sets":[{"w":"22","r":"10"},{"w":"22","r":"10"},{"w":"22","r":"10"}]},{"name":"Rowing","target":"4 × 6-10","bw":false,"sets":[{"w":"45","r":"10"},{"w":"45","r":"10"},{"w":"45","r":"10"},{"w":"45","r":"10"}]},{"name":"Superset : élévations latérales + face pull","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Extension triceps corde","target":"3 × 10-15","bw":false,"sets":[{"w":"36","r":"12"},{"w":"41","r":"12"},{"w":"41","r":"12"}]},{"name":"Relevé de jambes suspendu","target":"3 × 10-15","bw":false,"sets":[{"w":"0","r":"10"},{"w":"0","r":"10"}]}],"bodyKg":78.7},{"id":"5gizdj1","date":"2026-07-29","weekId":"2026-S31","name":"Bas A — Quadriceps","variant":null,"durationMin":50,"sets":11,"volume":3252,"xp":110,"full":false,"zones":{"quadris":16,"ischios":14},"detail":[{"name":"Squat barre","target":"4 × 5-8","bw":false,"sets":[{"w":"60","r":"6"},{"w":"80","r":"6"},{"w":"90","r":"6"},{"w":"90","r":"6"},{"w":"90","r":"6"}]},{"name":"Presse à cuisses","target":"3 × 10-12","bw":false,"sets":[{"w":"10","r":"8"},{"w":"10","r":"8"},{"w":"10","r":"8"}]},{"name":"Leg curl assis","target":"3 × 10-15","bw":false,"sets":[{"w":"23","r":"8"},{"w":"23","r":"8"},{"w":"23","r":"8"}]}],"bodyKg":78.7},{"id":"apa84ut","date":"2026-07-30","weekId":"2026-S31","name":"Haut B — Tirage","variant":null,"durationMin":75,"sets":17,"volume":5711.1,"xp":220,"full":true,"zones":{"dos":17,"biceps":13,"pecs":8,"triceps":4,"epaules":6},"detail":[{"name":"Tractions lestées","target":"4 × 6-10","bw":true,"sets":[{"w":"10","r":"5"},{"w":"15","r":"5"},{"w":"20","r":"5"},{"w":"0","r":"8"}]},{"name":"Développé couché haltères","target":"4 × 8-12","bw":false,"sets":[{"w":"60","r":"8"},{"w":"70","r":"8"},{"w":"80","r":"5"},{"w":"60","r":"10"}]},{"name":"Tirage vertical prise large, pause 1\" en bas","target":"3 × 10-12","bw":false,"sets":[{"w":"45","r":"8"},{"w":"52","r":"8"},{"w":"52","r":"8"}]},{"name":"Superset : élévations latérales + oiseau","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"4","r":"12"},{"w":"4","r":"12"},{"w":"4","r":"12"}]},{"name":"Superset : curl incliné + curl marteau","target":"3 × 10-12 chaque","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]}],"bodyKg":78.7},{"id":"r1mbiy6","date":"2026-08-03","weekId":"2026-S32","name":"Haut A — Poussée","variant":null,"durationMin":44,"sets":17,"volume":4060,"xp":145,"full":false,"zones":{"epaules":20,"dos":14,"quadris":5,"triceps":6,"pecs":6,"biceps":3},"detail":[{"name":"Arraché debout (power snatch)","target":"5 × 2","bw":false,"sets":[{"w":"40","r":"2"},{"w":"50","r":"2"},{"w":"50","r":"2"},{"w":"55","r":"2"},{"w":"55","r":"2"}]},{"name":"Développé militaire debout","target":"3 × 5-8","bw":false,"sets":[{"w":"40","r":"8"},{"w":"40","r":"8"},{"w":"40","r":"8"}]},{"name":"Développé couché haltères incliné","target":"3 × 6-10","bw":false,"sets":[{"w":"22","r":"10"},{"w":"22","r":"10"},{"w":"24","r":"10"}]},{"name":"Rowing barre","target":"3 × 6-10","bw":false,"sets":[{"w":"45","r":"12"},{"w":"45","r":"12"},{"w":"45","r":"12"}]},{"name":"Superset : élévations latérales + face pull","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]}],"bodyKg":78.7},{"id":"h3v3zpt","date":"2026-08-04","weekId":"2026-S32","name":"Bas A — Quadriceps","variant":null,"durationMin":50,"sets":17,"volume":6635,"xp":145,"full":false,"zones":{"quadris":19,"ischios":18,"dos":5,"mollets":4},"detail":[{"name":"Épaulé debout (power clean)","target":"5 × 2","bw":false,"sets":[{"w":"60","r":"2"},{"w":"70","r":"2"},{"w":"80","r":"2"},{"w":"80","r":"2"},{"w":"80","r":"2"}]},{"name":"Squat barre","target":"4 × 5-8","bw":false,"sets":[{"w":"80","r":"6"},{"w":"90","r":"6"},{"w":"90","r":"6"},{"w":"90","r":"6"}]},{"name":"Presse à cuisses","target":"3 × 10-12","bw":false,"sets":[{"w":"5","r":"7"},{"w":"5","r":"7"},{"w":"5","r":"7"}]},{"name":"Leg curl assis","target":"3 × 10-15","bw":false,"sets":[{"w":"23","r":"10"},{"w":"23","r":"10"},{"w":"23","r":"10"}]},{"name":"Mollets debout","target":"4 × 10-15","bw":false,"sets":[{"w":"100","r":"15"},{"w":"100","r":"15"}]}],"bodyKg":78.7},{"id":"im02xyy","date":"2026-08-05","weekId":"2026-S32","name":"Haut B — Tirage","variant":null,"durationMin":202,"sets":16,"volume":5224.5,"xp":210,"full":true,"zones":{"dos":15,"biceps":12,"pecs":8,"triceps":4,"epaules":6},"detail":[{"name":"Tractions lestées","target":"4 × 6-10","bw":true,"sets":[{"w":"5","r":"5"},{"w":"10","r":"5"},{"w":"15","r":"5"}]},{"name":"Développé couché haltères","target":"4 × 8-12","bw":false,"sets":[{"w":"60","r":"8"},{"w":"70","r":"8"},{"w":"80","r":"6"},{"w":"60","r":"10"}]},{"name":"Tirage vertical prise large, pause 1\" en bas","target":"3 × 10-12","bw":false,"sets":[{"w":"52","r":"8"},{"w":"59","r":"8"},{"w":"59","r":"8"}]},{"name":"Superset : élévations latérales + oiseau","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"4","r":"12"},{"w":"4","r":"12"},{"w":"4","r":"12"}]},{"name":"Superset : curl incliné + curl marteau","target":"3 × 10-12 chaque","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"7"}]}],"bodyKg":78.7},{"id":"2gjqipa","date":"2026-08-06","weekId":"2026-S32","name":"Bas B — Chaîne postérieure","variant":null,"durationMin":202,"sets":3,"volume":1800,"xp":30,"full":false,"zones":{"ischios":6,"dos":3},"detail":[{"name":"Soulevé de terre roumain","target":"4 × 6-10","bw":false,"sets":[{"w":"80","r":"6"},{"w":"100","r":"6"},{"w":"120","r":"6"}]}],"bodyKg":78.7},{"id":"phb2qjj","date":"2026-08-10","weekId":"2026-S33","name":"Haut A — Poussée","variant":null,"durationMin":50,"sets":22,"volume":5276.0,"xp":250,"full":true,"zones":{"epaules":19,"dos":13,"quadris":4,"triceps":12,"pecs":6,"biceps":3,"abdos":6},"detail":[{"name":"Arraché debout (power snatch)","target":"5 × 2","bw":false,"sets":[{"w":"40","r":"2"},{"w":"50","r":"2"},{"w":"55","r":"2"},{"w":"55","r":"2"}]},{"name":"Développé militaire debout","target":"3 × 5-8","bw":false,"sets":[{"w":"40","r":"8"},{"w":"42.5","r":"8"},{"w":"42.5","r":"8"}]},{"name":"Développé couché haltères incliné","target":"3 × 6-10","bw":false,"sets":[{"w":"22","r":"10"},{"w":"22","r":"10"},{"w":"22","r":"10"}]},{"name":"Rowing barre","target":"3 × 6-10","bw":false,"sets":[{"w":"45","r":"12"},{"w":"45","r":"12"},{"w":"45","r":"12"}]},{"name":"Superset : élévations latérales + face pull","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]},{"name":"Extension triceps corde","target":"3 × 10-15","bw":false,"sets":[{"w":"36","r":"12"},{"w":"36","r":"12"},{"w":"36","r":"12"}]},{"name":"Relevé de jambes suspendu","target":"3 × 10-15","bw":false,"sets":[{"w":"0","r":"10"},{"w":"0","r":"10"},{"w":"0","r":"10"}]}],"bodyKg":78.7},{"id":"7gizi5j","date":"2026-08-11","weekId":"2026-S33","name":"Bas A — Quadriceps","variant":null,"durationMin":40,"sets":15,"volume":5950,"xp":130,"full":false,"zones":{"quadris":16,"ischios":16,"dos":4,"mollets":4},"detail":[{"name":"Épaulé debout (power clean)","target":"5 × 2","bw":false,"sets":[{"w":"60","r":"2"},{"w":"70","r":"2"},{"w":"80","r":"2"},{"w":"80","r":"2"}]},{"name":"Squat barre","target":"4 × 5-8","bw":false,"sets":[{"w":"80","r":"6"},{"w":"90","r":"6"},{"w":"90","r":"6"}]},{"name":"Presse à cuisses","target":"3 × 10-12","bw":false,"sets":[{"w":"5","r":"8"},{"w":"5","r":"8"},{"w":"5","r":"8"}]},{"name":"Leg curl assis","target":"3 × 10-15","bw":false,"sets":[{"w":"23","r":"10"},{"w":"23","r":"10"},{"w":"23","r":"10"}]},{"name":"Mollets debout","target":"4 × 10-15","bw":false,"sets":[{"w":"100","r":"15"},{"w":"100","r":"15"}]}],"bodyKg":78.7},{"id":"2lftrmy","date":"2026-08-13","weekId":"2026-S33","name":"Haut B — Tirage","variant":null,"durationMin":30,"sets":13,"volume":4815.5,"xp":130,"full":false,"zones":{"dos":15,"biceps":6,"pecs":8,"triceps":4,"epaules":6},"detail":[{"name":"Tractions lestées","target":"4 × 6-10","bw":true,"sets":[{"w":"5","r":"5"},{"w":"5","r":"5"},{"w":"5","r":"5"}]},{"name":"Développé couché haltères","target":"4 × 8-12","bw":false,"sets":[{"w":"60","r":"8"},{"w":"70","r":"8"},{"w":"80","r":"8"},{"w":"80","r":"4"}]},{"name":"Tirage vertical prise large, pause 1\" en bas","target":"3 × 10-12","bw":false,"sets":[{"w":"59","r":"8"},{"w":"59","r":"8"},{"w":"59","r":"8"}]},{"name":"Superset : élévations latérales + oiseau","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"4","r":"12"},{"w":"4","r":"12"},{"w":"4","r":"12"}]}],"bodyKg":78.7},{"id":"mhzlz0g","date":"2026-08-26","weekId":"2026-S35","name":"Haut A — Poussée","variant":null,"durationMin":50,"sets":23,"volume":4564.0,"xp":255,"full":true,"zones":{"epaules":20,"dos":14,"quadris":5,"triceps":12,"pecs":6,"biceps":3,"abdos":6},"detail":[{"name":"Arraché debout (power snatch)","target":"5 × 2","bw":false,"sets":[{"w":"40","r":"2"},{"w":"50","r":"2"},{"w":"50","r":"2"},{"w":"50","r":"2"},{"w":"50","r":"2"}]},{"name":"Développé militaire debout","target":"3 × 5-8","bw":false,"sets":[{"w":"40","r":"6"},{"w":"40","r":"6"},{"w":"40","r":"6"}]},{"name":"Développé couché haltères incliné","target":"3 × 6-10","bw":false,"sets":[{"w":"22","r":"8"},{"w":"22","r":"8"},{"w":"22","r":"8"}]},{"name":"Rowing barre","target":"3 × 6-10","bw":false,"sets":[{"w":"40","r":"10"},{"w":"45","r":"10"},{"w":"45","r":"10"}]},{"name":"Superset : élévations latérales + face pull","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Extension triceps corde","target":"3 × 10-15","bw":false,"sets":[{"w":"36","r":"12"},{"w":"36","r":"12"},{"w":"36","r":"12"}]},{"name":"Relevé de jambes suspendu","target":"3 × 10-15","bw":false,"sets":[{"w":"0","r":"12"},{"w":"0","r":"12"},{"w":"0","r":"12"}]}],"bodyKg":78.7},{"id":"4whpkln","date":"2026-08-27","weekId":"2026-S35","name":"Bas A — Quadriceps","variant":null,"durationMin":63,"sets":16,"volume":4942,"xp":135,"full":false,"zones":{"dos":5,"quadris":17,"ischios":17,"mollets":4},"detail":[{"name":"Épaulé debout (power clean)","target":"5 × 2","bw":false,"sets":[{"w":"60","r":"2"},{"w":"70","r":"2"},{"w":"80","r":"2"},{"w":"80","r":"2"},{"w":"90","r":"2"}]},{"name":"Squat barre","target":"4 × 5-8","bw":false,"sets":[{"w":"80","r":"6"},{"w":"80","r":"6"},{"w":"90","r":"6"}]},{"name":"Presse à cuisses 1 jambe","target":"3 × 10-12","bw":false,"sets":[{"w":"41","r":"12"},{"w":"52","r":"12"},{"w":"63","r":"12"}]},{"name":"Leg curl assis 1 jambe","target":"3 × 10-15","bw":false,"sets":[{"w":"18","r":"15"},{"w":"18","r":"15"},{"w":"18","r":"15"}]},{"name":"Cossack squat + iso","target":"4 × 10-15","bw":false,"sets":[{"w":"10","r":""},{"w":"10","r":""}]}],"bodyKg":78.7},{"id":"dlcb8dk","date":"2026-08-28","weekId":"2026-S35","name":"Haut B — Tirage","variant":null,"durationMin":53,"sets":19,"volume":7196.6,"xp":240,"full":true,"zones":{"dos":15,"biceps":12,"pecs":8,"triceps":4,"epaules":6,"abdos":6},"detail":[{"name":"Tractions lestées","target":"4 × 6-10","bw":true,"sets":[{"w":"0","r":"6"},{"w":"0","r":"6"},{"w":"0","r":"6"}]},{"name":"Développé couché haltères","target":"4 × 8-12","bw":false,"sets":[{"w":"60","r":"8"},{"w":"70","r":"10"},{"w":"70","r":"10"},{"w":"70","r":"6"}]},{"name":"Tirage vertical prise large, pause 1\" en bas","target":"3 × 10-12","bw":false,"sets":[{"w":"32","r":"30"},{"w":"32","r":"30"},{"w":"32","r":"30"}]},{"name":"Superset : élévations latérales + frontale","target":"3 × 12-20 / 3 × 15-20","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]},{"name":"Superset : curl incliné + curl marteau","target":"3 × 10-12 chaque","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]},{"name":"Ab wheel","target":"3 × 10-12","bw":false,"sets":[{"w":"0","r":"10"},{"w":"0","r":"10"},{"w":"0","r":"10"}]}],"bodyKg":78.7},{"id":"5oabv75","date":"2026-09-06","weekId":"2026-S36","name":"Haut A — Poussée","variant":null,"durationMin":1,"sets":1,"volume":84,"xp":5,"full":false,"zones":{"epaules":1,"dos":1,"quadris":1},"detail":[{"name":"Arraché debout (power snatch)","target":"5 × 2","bw":false,"sets":[{"w":"42","r":"2"}]}],"bodyKg":78.7},{"id":"3bdc572","date":"2026-10-19","weekId":"2026-S43","name":"Séance maison","variant":null,"durationMin":53,"sets":29,"volume":8155,"xp":340,"full":true,"zones":{"pecs":14,"dos":12,"biceps":13,"epaules":15,"triceps":16},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"10","r":"15"},{"w":"12","r":"15"},{"w":"14","r":"15"},{"w":"14","r":"20"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"20"},{"w":"10","r":"20"},{"w":"10","r":"20"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"12"},{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Pompes","target":"3 × 12-15","bw":false,"sets":[{"w":"1","r":"15"},{"w":"1","r":"15"},{"w":"1","r":"15"}]},{"name":"Extension lombaire","target":"3 × 15-20","bw":true,"sets":[{"w":"2","r":"20"},{"w":"2","r":"20"},{"w":"2","r":"20"}]}],"bodyKg":78.7},{"id":"6feh0ol","date":"2026-10-21","weekId":"2026-S43","name":"Séance maison","variant":null,"durationMin":45,"sets":25,"volume":3714,"xp":300,"full":true,"zones":{"pecs":12,"dos":6,"biceps":13,"epaules":14,"triceps":15},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"20"},{"w":"14","r":"20"},{"w":"14","r":"20"},{"w":"14","r":"20"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"15"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"12"},{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"10"},{"w":"12","r":"10"}]},{"name":"Pompes","target":"3 × 12-15","bw":false,"sets":[{"w":"1","r":"15"},{"w":"1","r":"15"}]}],"bodyKg":78.7},{"id":"lv036c4","date":"2026-10-22","weekId":"2026-S43","name":"Séance maison","variant":null,"durationMin":39,"sets":18,"volume":3294,"xp":180,"full":false,"zones":{"pecs":8,"dos":6,"biceps":9,"epaules":12,"triceps":7},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"20"},{"w":"14","r":"20"},{"w":"14","r":"20"},{"w":"14","r":"20"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"20"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"12"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"15"},{"w":"10","r":"15"}]}],"bodyKg":78.7},{"id":"78uh4lk","date":"2026-10-25","weekId":"2026-S43","name":"Séance maison","variant":null,"durationMin":18,"sets":6,"volume":1020,"xp":60,"full":false,"zones":{"pecs":6,"dos":6,"biceps":3},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"25"},{"w":"","r":"25"},{"w":"","r":"25"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"20"}]}],"bodyKg":78.7},{"id":"r76zqgz","date":"2026-10-27","weekId":"2026-S44","name":"Séance maison","variant":null,"durationMin":42,"sets":32,"volume":2855,"xp":320,"full":false,"zones":{"biceps":28,"triceps":32,"epaules":4,"pecs":8},"detail":[{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"},{"w":"12","r":"8"},{"w":"12","r":"8"},{"w":"12","r":"8"},{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"10"},{"w":"12","r":"10"},{"w":"12","r":"10"},{"w":"12","r":"10"},{"w":"12","r":"10"},{"w":"12","r":"10"},{"w":"12","r":"10"}]},{"name":"Pompes","target":"3 × 12-15","bw":false,"sets":[{"w":"1","r":"15"},{"w":"","r":""},{"w":"","r":""},{"w":"","r":""}]}],"bodyKg":78.7},{"id":"imqa73i","date":"2026-10-31","weekId":"2026-S44","name":"Séance maison","variant":null,"durationMin":37,"sets":17,"volume":1557,"xp":170,"full":false,"zones":{"biceps":14,"triceps":17,"epaules":3,"pecs":6},"detail":[{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Pompes","target":"3 × 12-15","bw":false,"sets":[{"w":"1","r":"15"},{"w":"1","r":"15"},{"w":"1","r":"15"}]}],"bodyKg":78.7},{"id":"3tkm70e","date":"2026-11-02","weekId":"2026-S45","name":"Séance maison","variant":null,"durationMin":56,"sets":30,"volume":4437,"xp":300,"full":false,"zones":{"pecs":14,"dos":6,"biceps":19,"epaules":15,"triceps":18},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"25"},{"w":"12","r":"25"},{"w":"12","r":"25"},{"w":"12","r":"25"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"20"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"11"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Pompes","target":"3 × 12-15","bw":false,"sets":[{"w":"1","r":"15"},{"w":"1","r":"15"},{"w":"1","r":"15"}]}],"bodyKg":78.7},{"id":"aipcwpl","date":"2026-11-04","weekId":"2026-S45","name":"Séance maison","variant":null,"durationMin":65,"sets":20,"volume":5881.5,"xp":200,"full":false,"zones":{"epaules":13,"triceps":18,"biceps":14,"pecs":6},"detail":[{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Pompes","target":"3 × 12-15","bw":true,"sets":[{"w":"0","r":"15"},{"w":"0","r":"15"},{"w":"0","r":"15"}]}],"bodyKg":78.7},{"id":"2f5409m","date":"2026-11-06","weekId":"2026-S45","name":"Séance maison","variant":null,"durationMin":48,"sets":17,"volume":2550,"xp":170,"full":false,"zones":{"pecs":6,"dos":4,"biceps":10,"epaules":8,"triceps":8},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"10","r":"25"},{"w":"10","r":"25"},{"w":"10","r":"25"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]}],"bodyKg":78.7},{"id":"jkoqkee","date":"2026-11-13","weekId":"2026-S46","name":"Séance maison","variant":null,"durationMin":63,"sets":21,"volume":5561,"xp":210,"full":false,"zones":{"pecs":12,"dos":6,"biceps":11,"epaules":12,"triceps":10},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"30"},{"w":"12","r":"30"},{"w":"12","r":"30"},{"w":"12","r":"30"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"12"},{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"8","r":"12"},{"w":"8","r":"12"},{"w":"8","r":"12"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"12"},{"w":"8","r":"12"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"30"}]},{"name":"Pompes","target":"3 × 12-15","bw":true,"sets":[{"w":"0","r":"15"},{"w":"0","r":"15"}]}],"bodyKg":78.7},{"id":"tihqmf3","date":"2026-11-16","weekId":"2026-S47","name":"Séance maison","variant":null,"durationMin":122,"sets":17,"volume":3240,"xp":170,"full":false,"zones":{"pecs":6,"dos":6,"biceps":9,"epaules":10,"triceps":9},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"30"},{"w":"12","r":"30"},{"w":"12","r":"30"}]},{"name":"Rowing horizontal élastique","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"20"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"10"},{"w":"10","r":"10"},{"w":"10","r":"10"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]}],"bodyKg":78.7},{"id":"p0acf1g","date":"2026-11-18","weekId":"2026-S47","name":"Séance maison","variant":null,"durationMin":55,"sets":25,"volume":6221.5,"xp":300,"full":true,"zones":{"pecs":12,"dos":10,"biceps":11,"epaules":15,"triceps":14},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"30"},{"w":"12","r":"30"},{"w":"12","r":"30"}]},{"name":"Rowing horizontal","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"20"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"8","r":"15"},{"w":"8","r":"15"},{"w":"8","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"8","r":"10"},{"w":"8","r":"10"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"12"},{"w":"10","r":"12"}]},{"name":"Pompes","target":"3 × 12-15","bw":true,"sets":[{"w":"0","r":"15"},{"w":"0","r":"10"},{"w":"0","r":"10"}]},{"name":"Extension lombaire","target":"3 × 15-20","bw":false,"sets":[{"w":"0.5","r":"15"},{"w":"0.5","r":"15"}]}],"bodyKg":78.7},{"id":"wd0mghg","date":"2026-11-22","weekId":"2026-S47","name":"Séance maison","variant":null,"durationMin":49,"sets":25,"volume":5816,"xp":300,"full":true,"zones":{"pecs":12,"dos":10,"biceps":11,"epaules":13,"triceps":15},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"30"},{"w":"12","r":"30"},{"w":"12","r":"30"}]},{"name":"Rowing horizontal","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"20"},{"w":"12","r":"20"},{"w":"12","r":"20"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Élévation latérale","target":"3 × 15-20","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"8"},{"w":"10","r":"8"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"8"},{"w":"10","r":"8"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"10","r":"12"},{"w":"10","r":"12"}]},{"name":"Pompes","target":"3 × 12-15","bw":true,"sets":[{"w":"0","r":"10"},{"w":"0","r":"10"},{"w":"0","r":"10"}]},{"name":"Extension lombaire","target":"3 × 15-20","bw":false,"sets":[{"w":"0.5","r":"15"},{"w":"0.5","r":"15"}]}],"bodyKg":78.7},{"id":"po2vont","date":"2026-11-26","weekId":"2026-S48","name":"Séance maison","variant":null,"durationMin":38,"sets":17,"volume":3024,"xp":170,"full":false,"zones":{"pecs":6,"dos":6,"biceps":11,"epaules":6,"triceps":11},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"30"},{"w":"12","r":"30"},{"w":"12","r":"30"}]},{"name":"Rowing horizontal","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"10"},{"w":"12","r":"10"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"10"},{"w":"12","r":"10"}]}],"bodyKg":78.7},{"id":"h4zmbul","date":"2026-11-30","weekId":"2026-S49","name":"Séance maison","variant":null,"durationMin":56,"sets":16,"volume":3156,"xp":160,"full":false,"zones":{"pecs":6,"dos":6,"biceps":11,"epaules":6,"triceps":9},"detail":[{"name":"Développe couché haltères","target":"3 × 8-12","bw":false,"sets":[{"w":"12","r":"35"},{"w":"12","r":"35"},{"w":"12","r":"35"}]},{"name":"Rowing horizontal","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Développé militaire haltères","target":"3 × 10-12","bw":false,"sets":[{"w":"12","r":"15"},{"w":"12","r":"15"},{"w":"12","r":"15"}]},{"name":"Curl biceps","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Curl marteau","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"8"},{"w":"12","r":"8"}]},{"name":"Extension vertical","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"12"},{"w":"12","r":"12"}]},{"name":"Skull crusher","target":"3 × 12-15","bw":false,"sets":[{"w":"12","r":"12"}]}],"bodyKg":78.7}],"active":null,"soundOn":true,"lastLevel":10,"progStart":"2026-12-08","progVersion":6,"bodyLog":[{"date":"2026-07-28","kg":78.7}],"folds":{"Salle de sport":true,"Maison 🏠":false,"Maison":false}};
 let S=load();
+var _loadIssue;   // var sans valeur initiale : load() (ligne précédente) peut déjà l'avoir renseignée
 function load(){
-  try{const r=localStorage.getItem(STORE);if(r)return migrate(JSON.parse(r));}catch(e){}
+  let r=null;
+  try{r=localStorage.getItem(STORE);}catch(e){}
+  if(r){
+    try{return migrate(JSON.parse(r));}
+    catch(e){
+      /* Sauvegarde illisible : on la met de côté AVANT que la première save() ne l'écrase par les données embarquées. */
+      try{localStorage.setItem(STORE+'_corrupt_'+Date.now(),r);}catch(_){}
+      _loadIssue='⚠ Sauvegarde locale illisible : copie brute mise de côté, données de secours chargées. Vérifie les points de restauration (Système).';
+    }
+  }
   try{if(SEED&&Array.isArray(SEED.sessions))return migrate(JSON.parse(JSON.stringify(SEED)));}catch(e){}
   return defaultState();
 }
@@ -1135,19 +1151,45 @@ function migrate(st){
   return st;
 }
 const SNAPK='sl_training_snaps';let _saveWarned=false;
-function snap(js,label){try{const day=new Date().toISOString().slice(0,10),n=S.archive.length;let a=JSON.parse(localStorage.getItem(SNAPK)||'[]');const l=a[a.length-1];
+/* Points de restauration : un par (jour, nb de raids). Le point du jour en cours est réécrit au plus
+   toutes les 30 s (avant : à CHAQUE sauvegarde = relecture + réécriture des 5 copies complètes),
+   et immédiatement dès que le jour ou le nombre de raids change. */
+const SNAP_EVERY=30000;let _snapAt=0,_snapKey='',_snapPending=null,_snapMeta=null;
+function readSnaps(){try{const a=JSON.parse(localStorage.getItem(SNAPK)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}}
+function snap(js,label){try{const day=todayStr(),n=S.archive.length;const a=readSnaps();const l=a[a.length-1];
   if(!label&&l&&!l.l&&l.d===day&&l.n===n)l.js=js;else a.push({d:day,n,js,l:label||''});
-  localStorage.setItem(SNAPK,JSON.stringify(a.slice(-5)));}catch(e){}}
-function save(){try{clearTimeout(_saveT);_saveT=null;const js=JSON.stringify(S);localStorage.setItem(STORE,js);_saveWarned=false;snap(js);}
-  catch(e){if(!_saveWarned){_saveWarned=true;try{toast('⚠ Sauvegarde locale impossible — exporte tes données maintenant (onglet Système).');}catch(_){}}}}
-function renderSnaps(){const el=document.getElementById('g-snaps');if(!el)return;let a=[];try{a=JSON.parse(localStorage.getItem(SNAPK)||'[]');}catch(e){}
-  el.innerHTML=a.length?'<p class="muted" style="margin:12px 0 6px">Points de restauration automatiques (5 max, dans ce navigateur) :</p>'+a.map((x,i)=>'<div class="row" style="gap:8px;align-items:center;margin-bottom:4px"><span class="dim" style="font-size:12.5px;flex:1">'+x.d+' · '+x.n+' raids'+(x.l?' · '+esc(x.l):'')+'</span><button class="btn ghost sm" onclick="restoreSnap('+i+')">Restaurer</button></div>').join(''):'';}
-function restoreSnap(i){let a=[];try{a=JSON.parse(localStorage.getItem(SNAPK)||'[]');}catch(e){}const x=a[i];if(!x)return;
-  uiConfirm('Restaurer le point du '+x.d+' ('+x.n+' raids) ? L\'état actuel sera remplacé.',()=>{try{const o=JSON.parse(x.js);S=o;migrateState();S.lastLevel=levelFromXP(totalXP()).level;save();render();toast('Point de restauration appliqué.');}catch(e){toast('Restauration impossible.');}});}
+  const keep=a.slice(-5);localStorage.setItem(SNAPK,JSON.stringify(keep));
+  _snapMeta=keep.map(x=>({d:x.d,n:x.n,l:x.l}));_snapAt=Date.now();_snapKey=day+'|'+n;_snapPending=null;}catch(e){}}
+function snapMaybe(js){
+  const key=todayStr()+'|'+S.archive.length;
+  if(key!==_snapKey||Date.now()-_snapAt>=SNAP_EVERY)snap(js);else _snapPending=js;
+}
+function flushSnap(){if(_snapPending)snap(_snapPending);}
+function isQuota(e){return e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);}
+function save(){
+  clearTimeout(_saveT);_saveT=null;
+  let js;
+  try{js=JSON.stringify(S);localStorage.setItem(STORE,js);}
+  catch(e){
+    /* Stockage plein : les points de restauration (jusqu'à 5 copies complètes) passent après la sauvegarde
+       principale — on ne garde que le plus récent, puis aucun, et on réessaie. */
+    let ok=false;
+    if(js&&isQuota(e)){
+      for(const k of [1,0]){try{const a=readSnaps().slice(-k);if(k)localStorage.setItem(SNAPK,JSON.stringify(a));else localStorage.removeItem(SNAPK);_snapMeta=null;localStorage.setItem(STORE,js);ok=true;break;}catch(_){}}
+    }
+    if(!ok){if(!_saveWarned){_saveWarned=true;try{toast('⚠ Sauvegarde locale impossible — exporte tes données maintenant (onglet Système).');}catch(_){}}return;}
+  }
+  _saveWarned=false;snapMaybe(js);
+}
+function renderSnaps(){const el=document.getElementById('g-snaps');if(!el)return;
+  if(!_snapMeta)_snapMeta=readSnaps().map(x=>({d:x.d,n:x.n,l:x.l}));const a=_snapMeta;
+  el.innerHTML=a.length?'<p class="muted" style="margin:12px 0 6px">Points de restauration automatiques (5 max, dans ce navigateur) :</p>'+a.map((x,i)=>'<div class="row" style="gap:8px;align-items:center;margin-bottom:4px"><span class="dim" style="font-size:12.5px;flex:1">'+esc(x.d)+' · '+esc(x.n)+' raids'+(x.l?' · '+esc(x.l):'')+'</span><button class="btn ghost sm" onclick="restoreSnap('+i+')">Restaurer</button></div>').join(''):'';}
+function restoreSnap(i){const a=readSnaps();const x=a[i];if(!x)return;
+  uiConfirm('Restaurer le point du '+x.d+' ('+x.n+' raids) ? L\'état actuel sera remplacé.',()=>{try{const o=JSON.parse(x.js);stopRest();S=o;migrateState();S.lastLevel=levelFromXP(totalXP()).level;save();render();toast('Point de restauration appliqué.');}catch(e){toast('Restauration impossible.');}});}
 let _saveT=null;
 function scheduleSave(){clearTimeout(_saveT);_saveT=setTimeout(save,400);}
-window.addEventListener('beforeunload',()=>{if(_saveT)save();});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&_saveT)save();});
+window.addEventListener('beforeunload',()=>{if(_saveT)save();flushSnap();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(_saveT)save();flushSnap();}});
 
 /* ====================== CALC ====================== */
 function arcP(){return S.resetDate?S.archive.filter(h=>h.date>=S.resetDate):S.archive;}
@@ -1189,7 +1231,7 @@ function progBlock(w){
   return {n:'Deload + bilan', rir:'léger', deload:true, tip:'Récup + photos/mensurations. Clôture du cycle.'};
 }
 function progInfo(){
-  if(!S.progStart){S.progStart=new Date().toISOString().slice(0,10);save();}
+  if(!S.progStart){S.progStart=todayStr();save();}
   const start=new Date(S.progStart+'T00:00:00');
   const week=Math.max(1,Math.floor((Date.now()-start.getTime())/86400000/7)+1);
   return Object.assign({week},progBlock(week));
@@ -1208,7 +1250,7 @@ function progBannerHTML(){
 function setProgStart(v){ if(v){S.progStart=v;save();render();} }
 function newCycle(){
   uiConfirm('Démarrer un nouveau cycle de 12 semaines à partir d\'aujourd\'hui ? Séances, XP, records et historique sont conservés — seule la semaine de périodisation repart à 1.',()=>{
-    S.progStart=new Date().toISOString().slice(0,10);save();render();
+    S.progStart=todayStr();save();render();
     sfx('quest');toast('Nouveau cycle lancé — semaine 1 / 12.');
   });
 }
@@ -1314,7 +1356,7 @@ function addBodyweight(){
   const kg=parseFloat(String(inp.value).replace(',','.'));
   if(!isFinite(kg)||kg<30||kg>200){toast('Entre un poids valide (30–200 kg).');return;}
   if(!S.bodyLog)S.bodyLog=[];
-  const today=new Date().toISOString().slice(0,10);
+  const today=todayStr();
   const ex=S.bodyLog.find(e=>e.date===today);
   if(ex)ex.kg=kg; else S.bodyLog.push({date:today,kg});
   S.bodyLog.sort((a,b)=>a.date<b.date?-1:1);
@@ -1424,7 +1466,7 @@ function bodySetRow(i,k,v){
   _bodyDraft[i][k]=(k==='kg')?parseFloat(String(v).replace(',','.')):v;
 }
 function bodyAddRow(){
-  _bodyDraft.push({date:new Date().toISOString().slice(0,10),kg:currentBodyweight()});
+  _bodyDraft.push({date:todayStr(),kg:currentBodyweight()});
   renderBodyRows();
 }
 function bodyDelRow(i){ _bodyDraft.splice(i,1); renderBodyRows(); }
@@ -1468,7 +1510,7 @@ function drawRadar(zp){
   ctx.fillStyle=grad;ctx.fill();
   ctx.strokeStyle='rgba(143,167,255,.9)';ctx.lineWidth=1.6;
   ctx.shadowColor='rgba(143,167,255,.8)';ctx.shadowBlur=10;ctx.stroke();ctx.shadowBlur=0;
-  ctx.font='700 11px Rajdhani,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='700 11px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   for(let i=0;i<N;i++){
     const z=ZONES[i],v=vals[i];
     const[px,py]=pt(i,R*Math.max(.04,fr[i]));
@@ -1494,10 +1536,10 @@ function sessCard(s){
   const nA=ex.filter(e=>!e.variant||e.variant==='A').length;
   const pInfo=progInfo(), ph=phaseKey(pInfo.week);
   const blockChip=ph?`<span class="tag ${pInfo.deload?'enc':'va'}" title="${esc(pInfo.rir)}">Sem. ${pInfo.week} · ${esc(pInfo.n)}</span>`:'';
-  return `<div class="sesscard" style="--c:${s.color||'#8FA7FF'}">
+  return `<div class="sesscard" style="--c:${esc(s.color||'#8FA7FF')}">
     <div style="display:flex;gap:10px;align-items:center">
       <div style="flex:1"><div class="sname">${esc(s.name)}</div>
-        <div class="sloc">${s.loc==='salle'?'🏋 Salle de sport':'🏢 Bureau / élastiques'} · ${hasVar?nA+' exercices (A/B au lancement)':ex.length+' exercices'}</div>
+        <div class="sloc">${s.loc==='salle'?'🏋 Salle de sport':'🏠 Maison / extérieur'} · ${hasVar?nA+' exercices (A/B au lancement)':ex.length+' exercices'}</div>
         ${blockChip?`<div style="margin-top:6px">${blockChip}</div>`:''}</div>
       <button class="icobtn" title="Éditer la séance" onclick="openSessionModal('${s.id}')">✎</button>
       <button class="icobtn" title="Dupliquer" onclick="dupSession('${s.id}')">⧉</button>
@@ -1720,13 +1762,14 @@ function topReps(target){
   if(m)return +m[1];
   return null;
 }
-function progHint(e,loc){
+function progHint(e,loc,lpKnown){
   if(exTech(e)){                                                     // haltérophilie : pas de double progression
-    const lp0=lastExoPerf(e.name);
-    const last=lp0&&lp0.sets.length?Math.max(...lp0.sets.map(st=>parseFloat(st.w)).filter(v=>isFinite(v))):null;
+    const lp0=lpKnown!==undefined?lpKnown:lastExoPerf(e.name);
+    const ws=lp0?lp0.sets.map(st=>parseFloat(st.w)).filter(v=>isFinite(v)&&v>0):[];
+    const last=ws.length?Math.max(...ws):null;   // avant : Math.max() d'une liste vide = « -Infinity kg »
     return {ok:true,txt:`exercice technique — pas de double progression. Charge maintenue tant qu'une rep casse ; +2,5 kg après 3 séances propres.`+(last?` Dernière charge max : ${last} kg.`:'')};
   }
-  const lp=lastExoPerf(e.name);if(!lp||!lp.sets.length)return null;   // première fois : rien à comparer
+  const lp=lpKnown!==undefined?lpKnown:lastExoPerf(e.name);if(!lp||!lp.sets.length)return null;   // première fois : rien à comparer
   const top=topReps(e.target);if(!top)return null;                    // pas de fourchette lisible (ex. "40-50 reps totales" gérée : 40-50 -> 50)
   const reps=lp.sets.map(st=>parseFloat(st.r)).filter(v=>isFinite(v));
   if(!reps.length)return null;
@@ -1812,14 +1855,17 @@ function toggleWU(i){
   save();renderTrain();
 }
 /* écran maintenu allumé pendant un raid (mobile, si supporté) */
-let _wl=null;
+let _wl=null,_wlPending=false;
 async function syncWakeLock(){
   try{
-    if(S.active&&!_wl&&'wakeLock' in navigator&&document.visibilityState==='visible'){
-      _wl=await navigator.wakeLock.request('screen');
-      _wl.addEventListener('release',()=>{_wl=null;});
-    }else if(!S.active&&_wl){_wl.release();_wl=null;}
-  }catch(e){}
+    if(S.active&&!_wl&&!_wlPending&&'wakeLock' in navigator&&document.visibilityState==='visible'){
+      _wlPending=true;
+      const w=await navigator.wakeLock.request('screen');
+      _wlPending=false;
+      if(!S.active){w.release();return;}           // raid terminé pendant la demande
+      _wl=w;w.addEventListener('release',()=>{if(_wl===w)_wl=null;});
+    }else if(!S.active&&_wl){const w=_wl;_wl=null;w.release();}
+  }catch(e){_wlPending=false;}
 }
 document.addEventListener('visibilitychange',()=>syncWakeLock());
 let trainTimer=null;
@@ -1831,7 +1877,7 @@ function renderTrain(){
   if(!S.active){empty.style.display='block';body.style.display='none';if(trainTimer){clearInterval(trainTimer);trainTimer=null;}return;}
   empty.style.display='none';body.style.display='block';
   document.getElementById('t-name').textContent=S.active.name;
-  document.getElementById('t-meta').innerHTML=`${S.active.variant?('Variante '+S.active.variant+' · '):''}${S.active.loc==='salle'?'salle de sport':'bureau'} · +${XP_SET} XP/série (${XP_TECH} sur les exos techniques) · bonus complet +${XP_FULL} XP`;
+  document.getElementById('t-meta').innerHTML=`${S.active.variant?('Variante '+S.active.variant+' · '):''}${S.active.loc==='salle'?'salle de sport':'maison / extérieur'} · +${XP_SET} XP/série (${XP_TECH} sur les exos techniques) · bonus complet +${XP_FULL} XP`;
   {const tp=document.getElementById('t-prog');if(tp)tp.innerHTML=progBannerHTML();}
   if(!trainTimer)trainTimer=setInterval(tickTimer,1000);
   tickTimer();
@@ -1874,8 +1920,8 @@ function renderTrain(){
         ${e.progTarget?`<span class="xmeta" style="color:var(--acc);display:block;width:100%">📅 Cible ${esc(S.active.progBlockName||'bloc')} (sem. ${S.active.progWeek}) : ${esc(e.progTarget)}</span>`:''}
         ${e.deload?'<span class="tag enc">DELOAD −1 série</span>':''}
         ${exBW(e)?'<span class="tag va" title="Poids de corps : la case kg = lest ajouté (optionnel)">POIDS DE CORPS</span>':''}
-        ${(()=>{const lp=lastExoPerf(e.name);return lp?`<span class="xmeta" style="display:block;width:100%;color:var(--mut)">↩ Dernière fois (${fmtDateShort(lp.date)}) : ${esc(fmtPastSets(lp.sets))}</span>`:'';})()}
-        ${(()=>{const h=progHint(e,S.active.loc);return h?`<span class="xmeta" style="display:block;width:100%;color:${h.ok?'var(--ok)':'var(--warn)'}">💡 ${esc(h.txt)}</span>`:'';})()}
+        ${_lp?`<span class="xmeta" style="display:block;width:100%;color:var(--mut)">↩ Dernière fois (${fmtDateShort(_lp.date)}) : ${esc(fmtPastSets(_lp.sets))}</span>`:''}
+        ${(()=>{const h=progHint(e,S.active.loc,_lp);return h?`<span class="xmeta" style="display:block;width:100%;color:${h.ok?'var(--ok)':'var(--warn)'}">💡 ${esc(h.txt)}</span>`:'';})()}
         <span style="margin-left:auto">${zonePills(e.zones)}</span>
         <button class="icobtn del" title="Retirer du raid" onclick="removeActiveExo(${ei})">✕</button>
       </div>
@@ -1926,7 +1972,7 @@ function toggleSet(ei,si){
   st.done=!st.done;
   if(st.done&&!(parseFloat(st.r)>0))toast('Série sans reps : elle ne rapporte pas d\'XP.');
   if(st.done){sfx('tick');startRest(parseRest(S.active.exos[ei].rest),nextLabel(ei,si));}
-  else sfx('untick');
+  else{sfx('untick');stopRest();}
   save();renderTrain();
 }
 function addSet(ei){if(!S.active)return;const sets=S.active.exos[ei].sets,last=sets[sets.length-1];sets.push({w:last?last.w:'',r:last?last.r:'',done:false});save();renderTrain();}
@@ -1965,7 +2011,7 @@ function finishSession(){
   const xp=xpSets+(full?XP_FULL:0);
   const now=new Date();
   S.archive.push({
-    id:uid(),date:now.toISOString().slice(0,10),weekId:isoWeekId(now),
+    id:uid(),date:todayStr(now),weekId:isoWeekId(now),
     name:a.name,variant:a.variant,durationMin:Math.max(1,Math.round((Date.now()-a.startedAt)/60000)),
     sets,volume,xp,full,zones,detail,bodyKg
   });
@@ -2106,14 +2152,14 @@ function dismissRestAlarm(){
 }
 
 /* ====================== PROGRESSION ====================== */
-const RANK_INFO=[
-  {r:'S',c:'#D4AF37',d:"Monarque du Fer — ≈ 12 mois de constance à 4 séances/semaine"},
-  {r:'A',c:'#8C6FE0',d:"Monarque en devenir — ≈ 6 mois et demi à 12 mois"},
-  {r:'B',c:'#8FA7FF',d:"L'Élite — ≈ 4 à 6 mois"},
-  {r:'C',c:'#3FBF9F',d:"L'Ascendant — ≈ 7 à 14 semaines"},
-  {r:'D',c:'#FF7A00',d:"Le Disciple du Fer — ≈ semaines 2 à 6"},
-  {r:'E',c:'#C5C0C9',d:"L'Éveillé — point de départ, niveaux 1 à 4"},
-];
+/* Fenêtres de temps dérivées de LEVELS + etaFor (≈ 950 XP/sem.) : une seule source, plus de chiffres contradictoires. */
+function rankSpan(r){
+  const ls=LEVELS.filter(l=>l.rank===r),a=ls[0],b=ls[ls.length-1],nx=LEVELS[LEVELS.indexOf(b)+1];
+  const lv=a.level===b.level?'niveau '+a.level:'niveaux '+a.level+' à '+b.level;
+  if(a.xpMin<=0)return 'point de départ, '+lv;
+  return (nx?'≈ '+etaFor(a.xpMin)+' → '+etaFor(nx.xpMin):'≈ dès le '+etaFor(a.xpMin))+' · '+lv;
+}
+const RANK_INFO=['S','A','B','C','D','E'].map(r=>({r,c:RANK_COLORS[r],get d(){return RANK_TITLES[r]+' — '+rankSpan(r);}}));
 function etaFor(xpMin){
   if(xpMin<=0)return 'départ';
   const w=xpMin/950;   // ~950 XP/semaine avec les 4 séances salle (17-20 séries/séance)
@@ -2242,7 +2288,7 @@ function renderHistory(){
   if(window._archM&&!_cnt[window._archM])window._archM='';
   let _sel=document.getElementById('h-month');
   if(!_sel){_sel=document.createElement('select');_sel.id='h-month';_sel.style.cssText='width:100%;margin:0 0 6px';
-    _sel.onchange=()=>{window._archM=_sel.value;window._archN=10;render();};tb.parentNode.insertBefore(_sel,tb);}
+    _sel.onchange=()=>{window._archM=_sel.value;window._archN=10;renderHistory();};tb.parentNode.insertBefore(_sel,tb);}
   const _lab=m=>{const t=new Date(+m.slice(0,4),+m.slice(5,7)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return t.charAt(0).toUpperCase()+t.slice(1);};
   _sel.innerHTML='<option value="">Tous les mois ('+S.archive.length+')</option>'+_ms.map(m=>'<option value="'+m+'"'+(m===window._archM?' selected':'')+'>'+_lab(m)+' ('+_cnt[m]+')</option>').join('');
   const _all=[...S.archive].reverse().filter(h=>!window._archM||String(h.date).slice(0,7)===window._archM),_n=Math.min(_all.length,window._archN||10);
@@ -2254,7 +2300,7 @@ function renderHistory(){
       <div class="rz">${zonePills(h.zones)}</div>
       <div><button class="icobtn" title="Détail" onclick="showDetail('${h.id}')">👁</button>
       <button class="icobtn del" title="Supprimer (XP retirée)" onclick="delArchive('${h.id}')">🗑</button></div></div></details>`).join('')||'<div class="dim" style="padding:12px 0">Aucun raid archivé.</div>';
-  if(_all.length>_n)tb.innerHTML+=`<button class="btn ghost sm" style="margin-top:10px;width:100%" onclick="window._archN=(window._archN||10)+10;render()">Afficher plus (${_all.length-_n} restants)</button>`;
+  if(_all.length>_n)tb.innerHTML+=`<button class="btn ghost sm" style="margin-top:10px;width:100%" onclick="window._archN=(window._archN||10)+10;renderHistory()">Afficher plus (${_all.length-_n} restants)</button>`;
   // petits multiples : une mini-courbe par muscle (points de zone / semaine ISO)
   const ch=document.getElementById('h-chart'),emp=document.getElementById('h-empty'),lg=document.getElementById('h-legend');
   const weeks=[...new Set(S.archive.map(h=>h.weekId))].sort().slice(-8); // 8 dernières semaines
@@ -2326,7 +2372,7 @@ function uiConfirm(msg,cb){
 
 /* ====================== BACKUP ====================== */
 function exportJSON(){return JSON.stringify(S,null,2);}
-function exportFilename(){return 'sl_training_save_'+new Date().toISOString().slice(0,10)+'.json';}
+function exportFilename(){return 'sl_training_save_'+todayStr()+'.json';}
 document.getElementById('g-export').onclick=()=>{
   const json=exportJSON();
   const m=document.getElementById('modal');
@@ -2374,7 +2420,7 @@ function applyImport(raw){
     if(!obj||typeof obj!=='object'||!Array.isArray(obj.sessions)||!Array.isArray(obj.archive)){toast('JSON invalide : sessions ou archive manquantes.');return false;}
     if(obj.archive.some(h=>!h||typeof h.date!=='string'||!isFinite(h.xp))){toast('Import refusé : archive corrompue (date ou XP invalide).');return false;}
     snap(JSON.stringify(S),'avant import');
-    S=obj;migrateState();S.lastLevel=levelFromXP(totalXP()).level;save();render();
+    stopRest();S=obj;migrateState();S.lastLevel=levelFromXP(totalXP()).level;save();render();
     toast('Sauvegarde importée.');return true;
   }catch(err){toast('JSON invalide.');return false;}
 }
@@ -2401,7 +2447,7 @@ document.getElementById('g-file').onchange=(ev)=>{
   rd.readAsText(f);ev.target.value='';
 };
 document.getElementById('g-reset').onclick=()=>{uiConfirm('Tout réinitialiser ? Séances par défaut restaurées, archives effacées. (irréversible)',()=>{
-  S=defaultState();S.lastLevel=1;save();render();toast('Système réinitialisé.');});};
+  snap(JSON.stringify(S),'avant réinitialisation');stopRest();S=defaultState();S.lastLevel=1;save();render();toast('Système réinitialisé (point de restauration créé avant).');});};
 
 /* ====================== NAV / TOAST / SONS ====================== */
 function showScreen(s){
@@ -2591,7 +2637,7 @@ function liveVolume(){
   const body=currentBodyweight();let v=0;
   S.active.exos.forEach(e=>{
     const bw=exBW(e);
-    e.sets.filter(st=>st.done).forEach(st=>{
+    e.sets.filter(okSet).forEach(st=>{
       const load=parseFloat(st.w)||0,reps=parseFloat(st.r)||0;
       v+=(bw?body+load:load)*reps;
     });
@@ -2600,7 +2646,7 @@ function liveVolume(){
 }
 function liveSets(){
   let d=0,t=0;
-  if(S.active)S.active.exos.forEach(e=>{t+=e.sets.length;d+=e.sets.filter(st=>st.done).length;});
+  if(S.active)S.active.exos.forEach(e=>{t+=e.sets.length;d+=e.sets.filter(okSet).length;});   // = séries archivées
   return {d,t};
 }
 function syncLive(){
@@ -2749,7 +2795,7 @@ function renderActivity(){
     if(ds===_calSel)cls.push('sel');
     const dots=list.slice(0,3).map(h=>{
       const ss=S.sessions.find(x=>x.name===h.name);
-      return '<i class="caldot"'+(ss&&ss.color?' style="background:'+ss.color+'"':'')+'></i>';
+      return '<i class="caldot"'+(ss&&ss.color?' style="background:'+esc(ss.color)+'"':'')+'></i>';
     }).join('');
     html+='<div class="'+cls.join(' ')+'" onclick="calPick(\''+ds+'\')">'+d+(dots?'<span class="caldots">'+dots+'</span>':'')+'</div>';
   }
@@ -2804,6 +2850,7 @@ function syncHeadH(){
 }
 window.addEventListener('resize',syncHeadH);
 syncHeadH();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(syncHeadH).catch(()=>{});
 {const a=document.getElementById('cal-prev'),b=document.getElementById('cal-next'),c=document.getElementById('cal-today');
  if(a)a.onclick=()=>calShift(-1);
  if(b)b.onclick=()=>calShift(1);
@@ -2853,7 +2900,8 @@ syncSnd();
 if(S.lastLevel===undefined||S.lastLevel===null)S.lastLevel=levelFromXP(totalXP()).level;
 render();
 forceTop();
-if(_programUpdated)toast('Programme mis à jour : haltérophilie en ouverture de Haut A et Bas A, squat et militaire conservés. XP, records et historique conservés.');
+if(_loadIssue)toast(_loadIssue);
+else if(_programUpdated)toast('Programme mis à jour : haltérophilie en ouverture de Haut A et Bas A, squat et militaire conservés. XP, records et historique conservés.');
 else if(S.active)toast('Raid en cours — retrouve-le dans l\'onglet Donjon.');
 
 
