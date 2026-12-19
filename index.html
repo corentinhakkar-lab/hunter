@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SYSTÈME — Entraînement</title>
+<!-- v3.5 : suivi du poids — bandeau « Pesée du jour » (±0,1, rattrapage par date), tendance lissée 10 % (Hacker's Diet), vitesse sur 21 j, verdict relié à la règle nutrition, objectif réglable en %/sem (masse / recompo / sèche), tour de taille hebdo, poids de référence des exos au PdC = tendance -->
 <!-- v3.4 : dates en heure locale (raid après minuit daté de la veille), ordre des migrations v5/v6, « -Infinity kg » sur l'haltéro, barre live = séries réellement validées, verrou d'écran unique, points de restauration allégés + repli si stockage plein, sauvegarde illisible mise de côté, textes XP/rangs alignés sur le code -->
 <!-- v3.3 : XP stricte (reps requises, bonus complet = ≥ 50 % des séries par exo), points de restauration auto, import contrôlé, alerte d'échec de sauvegarde, attributs RPG réels, fix poids de corps, SEED = sauvegarde 08/12 — v3.2.1 : en-tête opaque sur une seule ligne (menu défilant horizontalement sur mobile), seul le bandeau TEMPS/VOLUME/SÉRIES/XP reste collant pendant un raid — le résumé de séance défile normalement -->
 <!-- v3.2 : onglet Activité (calendrier mensuel + stats + PR 30 j + série de semaines), dossiers de séances repliables (champ « folder »), entraînement libre, barre live collante (temps/volume/séries/XP + progression), minuteur de repos circulaire (+30 s / Passer / série suivante), colonne PREV cliquable par série — aucune donnée existante modifiée -->
@@ -379,6 +380,14 @@ html{scrollbar-color:#4A3A2C var(--bg)}
 .wchip b{color:var(--txt)}
 
 /* ================= v3.2 — ACTIVITÉ / DOSSIERS / BARRE LIVE / REPOS ================= */
+/* --- v3.5 : bandeau pesée du jour + verdict --- */
+.bwprompt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:12px 14px;border-radius:18px;
+  background:linear-gradient(180deg,rgba(232,118,60,.2),rgba(232,118,60,.07));border:1px solid rgba(232,118,60,.45)}
+.bwp-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:rgba(0,0,0,.28)}
+.bwp-step{display:flex;align-items:center;gap:6px}
+.bwp-step input{width:84px;height:36px;text-align:center;font-size:16px;font-weight:700}
+.bwp-step .icobtn{width:36px;height:36px;font-size:18px}
+.bwverdict{border:1px solid var(--gline);border-left-width:4px;border-radius:14px;padding:10px 12px;margin-bottom:10px;background:rgba(255,255,255,.03)}
 /* --- Calendrier --- */
 .calhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .calhead .m{font-family:var(--fhead);font-size:19px;font-weight:700;letter-spacing:.5px}
@@ -525,6 +534,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
 
 <!-- ================= STATUT ================= -->
 <section class="screen active" id="screen-dashboard">
+  <div class="bwprompt" id="bw-prompt" style="display:none"></div>
   <div class="panel hero" style="margin-bottom:16px">
     <div class="scanglow"></div>
     <div class="lvlwrap"><div class="lvlbadge"><div><div class="lab">NIVEAU</div><div class="num" id="d-level">1</div></div></div></div>
@@ -556,14 +566,23 @@ details.rcard[open] .chev{transform:rotate(90deg)}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <h3 style="margin:0">Poids de corps</h3>
       <div style="margin-left:auto;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
-        <label class="fld" style="width:120px">Pesée du jour (kg)
-          <input id="bw-input" type="number" inputmode="decimal" step="0.1" min="30" max="200" placeholder="ex: 79.2" style="height:36px"></label>
+        <label class="fld" style="width:96px">Poids (kg)
+          <input id="bw-input" type="number" inputmode="decimal" step="0.1" min="30" max="200" placeholder="79.2" style="height:36px"></label>
+        <label class="fld" style="width:148px">Date
+          <input id="bw-date" type="date" style="height:36px"></label>
         <button class="btn go sm" id="bw-add" style="height:36px">Enregistrer</button>
-        <button class="btn ghost sm" id="bw-edit" style="height:36px" title="Modifier ou supprimer des pesées">✎ Historique</button>
+        <button class="btn ghost sm" id="bw-edit" style="height:36px" title="Modifier ou supprimer des mesures">✎ Historique</button>
+        <button class="btn ghost sm" id="bw-goal" style="height:36px" title="Prise de masse, recomposition ou sèche">⚙ Objectif</button>
       </div>
     </div>
-    <div class="dim" style="font-size:12px;margin:8px 0 10px">Cible lean bulk : <b>+0,2 kg/semaine</b> (moyenne hebdo). Sert aussi de charge de référence pour les exercices au poids de corps.</div>
+    <div class="dim" id="bw-goaltxt" style="font-size:12px;margin:8px 0 10px;line-height:1.5"></div>
     <div id="d-body"></div>
+    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <label class="fld" style="width:150px">Tour de taille (cm)
+        <input id="wa-input" type="number" inputmode="decimal" step="0.1" min="40" max="200" placeholder="81.5" style="height:36px"></label>
+      <button class="btn ghost sm" id="wa-add" style="height:36px">Enregistrer</button>
+      <span class="dim" style="font-size:11.5px;flex:1;min-width:180px">1 fois par semaine, le matin à jeun, toujours au même endroit (par ex. au nombril), ventre relâché.</span>
+    </div>
   </div>
 
   <div class="row">
@@ -839,7 +858,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
       <ul>
         <li>Note charge + reps réelles à chaque série — c'est la base de la double progression et des records.</li>
         <li>Onglet <b>Archives</b> : la courbe 1RM estimé par exercice te dit si tu progresses vraiment, au-delà du ressenti.</li>
-        <li>Pèse-toi le matin à jeun ; c'est la <b>moyenne hebdo</b> qui compte, pas le chiffre du jour. Cible +0,2 kg/semaine.</li>
+        <li>Pèse-toi le matin à jeun, idéalement chaque jour ; c'est la <b>tendance lissée</b> (onglet Statut) qui compte, pas le chiffre du jour. Cible +0,25 à 0,5 %/sem (≈ +0,2 à 0,4 kg à 79 kg). Tour de taille 1 fois par semaine.</li>
         <li>Jalons : photo #1 fin d'accumulation (Sem 5), photo #2 + tests PR au pic (Sem 10-11), photo finale Sem 12.</li>
       </ul>
 
@@ -860,7 +879,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
         <tr><td>Glucides</td><td>360 g</td><td>1 440</td><td>carburant + muscles pleins</td></tr>
         <tr><td>Lipides</td><td>75 g</td><td>675</td><td>~0,9 g/kg, plancher hormonal</td></tr>
       </table></div>
-      <p><b>La règle qui fait le travail :</b> pèse-toi le matin à jeun, regarde la <b>moyenne hebdo</b>. Cible <b>+0,2 kg/sem</b>. &gt;0,4 kg/sem &rarr; -150-200 kcal (glucides). Aucune prise sur 2-3 sem &rarr; +200 kcal (glucides). Alternative : recomposition à maintenance (~2 550 kcal, ~300 g glucides). <b>Passage aux séances de 60' en salle :</b> séances plus longues et plus lourdes qu'au bureau — la dépense remonte un peu. Ne recalcule rien : la pesée hebdo ci-dessus ajuste toute seule. Le poids saisi dans l'onglet Statut alimente directement cette règle.</p>
+      <p><b>La règle qui fait le travail :</b> pèse-toi le matin à jeun, regarde la <b>tendance</b> et le <b>verdict</b> (onglet Statut). Cible <b>+0,25 à 0,5 %/sem</b>, soit ≈ +0,2 à 0,4 kg/sem à 79 kg (Iraki et al. 2019). &gt;0,4 kg/sem &rarr; -150-200 kcal (glucides). Aucune prise sur 2-3 sem &rarr; +200 kcal (glucides). Alternative : recomposition à maintenance (~2 550 kcal, ~300 g glucides). <b>Passage aux séances de 60' en salle :</b> séances plus longues et plus lourdes qu'au bureau — la dépense remonte un peu. Ne recalcule rien : la tendance ci-dessus ajuste toute seule. Le poids saisi dans l'onglet Statut alimente directement cette règle.</p>
 
       <h4>2 · Répartition sur la journée</h4>
       <ul>
@@ -1061,10 +1080,7 @@ function defaultState(){
 }
 /* ====== POIDS DE CORPS ====== */
 const BODY_DEFAULT=79;
-function currentBodyweight(){
-  if(S.bodyLog&&S.bodyLog.length){return S.bodyLog[S.bodyLog.length-1].kg;}
-  return BODY_DEFAULT;
-}
+/* currentBodyweight() et bodyAt() : voir le module POIDS DE CORPS (tendance lissée) */
 /* ====== EXERCICES AU POIDS DE CORPS ======
    Détection par mot-clé (utilisée quand l'exercice n'a pas de drapeau bw explicite).
    Pour ces exos, la « charge » saisie = lest ajouté (kg), et le poids du corps est
@@ -1167,7 +1183,7 @@ function snapMaybe(js){
 function flushSnap(){if(_snapPending)snap(_snapPending);}
 function isQuota(e){return e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);}
 function save(){
-  clearTimeout(_saveT);_saveT=null;
+  clearTimeout(_saveT);_saveT=null;_trendCache=null;
   let js;
   try{js=JSON.stringify(S);localStorage.setItem(STORE,js);}
   catch(e){
@@ -1350,137 +1366,257 @@ function zonePills(zs){
   return ZONES.filter(z=>zs[z.id]).map(z=>`<span class="pill" style="color:${z.c};border-color:${z.c}55">+${zs[z.id]} ${z.sh}</span>`).join('');
 }
 
-/* ====== POIDS DE CORPS — saisie + tendance ====== */
-function addBodyweight(){
-  const inp=document.getElementById('bw-input');if(!inp)return;
+/* ====== POIDS DE CORPS — v3.5 : tendance lissée, vitesse, verdict, objectif, tour de taille ======
+   Tendance : moyenne mobile exponentielle à 10 % (méthode de « The Hacker's Diet », J. Walker) :
+     T = T + a × (pesée − T), avec a = 1 − 0,9^(jours écoulés) — adaptation pour les jours sans pesée
+     (1 jour → 10 % comme dans le livre ; après une longue pause, la tendance repart de la nouvelle pesée).
+   Vitesse : régression linéaire sur les pesées des 21 derniers jours (≥ 4 pesées couvrant ≥ 14 jours).
+   Verdict : vitesse comparée à la cible en % du poids de corps par semaine, avec la règle du guide nutrition. */
+const DAYMS=864e5;
+function dnum(ds){return Math.round(new Date(ds+'T12:00:00').getTime()/DAYMS);}
+function r1(v){return Math.round(v*10)/10;}
+function fr1(v,dec){return Number(v).toFixed(dec==null?1:dec).replace('.',',');}
+function sgn(v,dec){return (v>0?'+':v<0?'−':'±')+fr1(Math.abs(v),dec);}
+var _trendCache=null;   // var : save() peut le remettre à zéro avant que cette ligne ne soit atteinte
+function bodyTrend(){
+  const src=S.bodyLog||[],last=src[src.length-1];
+  const key=src.length+'|'+(last?last.date+last.kg:'');
+  if(_trendCache&&_trendCache.src===src&&_trendCache.key===key)return _trendCache.arr;
+  const log=src.filter(e=>e&&e.date&&isFinite(e.kg)).slice().sort((a,b)=>a.date<b.date?-1:1);
+  let T=null,prev=null;
+  const arr=log.map(e=>{const d=dnum(e.date);
+    if(T==null)T=e.kg;else T+=(1-Math.pow(0.9,Math.max(1,d-prev)))*(e.kg-T);
+    prev=d;return {date:e.date,kg:e.kg,t:T,d};});
+  _trendCache={src,key,arr};return arr;
+}
+/* poids de référence des exos au poids de corps = tendance (et non la dernière pesée brute) */
+function currentBodyweight(){const tr=bodyTrend();return tr.length?r1(tr[tr.length-1].t):BODY_DEFAULT;}
+function bodyAt(date){
+  const tr=bodyTrend();if(!tr.length)return BODY_DEFAULT;
+  let v=null;for(const p of tr){if(p.date<=date)v=p.t;else break;}
+  return r1(v!=null?v:tr[0].kg);
+}
+function bodyRate(tr){
+  const today=dnum(todayStr()),rec=tr.filter(p=>p.d>=today-21&&p.d<=today);
+  const span=rec.length?rec[rec.length-1].d-rec[0].d:0;
+  if(rec.length<4||span<14)return {ok:false,n:rec.length,span};
+  const n=rec.length,mx=rec.reduce((a,p)=>a+p.d,0)/n,my=rec.reduce((a,p)=>a+p.kg,0)/n;
+  const sl=rec.reduce((a,p)=>a+(p.d-mx)*(p.kg-my),0)/rec.reduce((a,p)=>a+(p.d-mx)*(p.d-mx),0);
+  return {ok:true,n,span,kgWeek:sl*7};
+}
+const BODY_GOALS={
+  bulk:  {label:'Prise de masse propre',min:0.25,max:0.5,src:'Iraki et al. 2019 : +0,25 à +0,5 %/sem pour un pratiquant débutant ou intermédiaire, plus prudent si avancé'},
+  recomp:{label:'Recomposition (maintien)',min:-0.1,max:0.1,src:'convention de l\'appli : poids stable à ±0,1 %/sem'},
+  cut:   {label:'Sèche',min:-1,max:-0.5,src:'Helms et al. 2014 : −0,5 à −1 %/sem pour préserver le muscle (une revue de 2020 de la même équipe conseille ≤ 0,5 %/sem en préparation de compétition)'}
+};
+function bodyGoal(){
+  const g=S.bodyGoal||{},mode=BODY_GOALS[g.mode]?g.mode:'bulk',p=BODY_GOALS[mode];
+  const min=isFinite(g.min)?+g.min:p.min,max=isFinite(g.max)?+g.max:p.max;
+  return {mode,label:p.label,src:p.src,min:Math.min(min,max),max:Math.max(min,max),custom:isFinite(g.min)||isFinite(g.max)};
+}
+function goalKg(goal,ref){return {lo:goal.min*ref/100,hi:goal.max*ref/100};}
+function bodyVerdict(rate,goal,ref){
+  if(!rate.ok)return {lvl:'na',col:'var(--dim)',title:'Pas encore de verdict',
+    act:`il faut au moins 4 pesées couvrant 14 jours dans les 21 derniers jours (tu en as ${rate.n} sur ${rate.span} j).`};
+  const {lo,hi}=goalKg(goal,ref),r=rate.kgWeek,w=Math.max(.05,hi-lo);
+  if(r>=lo&&r<=hi)return {lvl:'ok',col:'var(--ok)',title:'Dans la cible',act:'ne change rien à tes apports.'};
+  const far=(r>hi?r-hi:lo-r)>w;
+  if(r>hi)return {lvl:far?'bad':'warn',col:far?'var(--bad)':'var(--warn)',title:goal.mode==='cut'?'Perte trop lente':'Au-dessus de la cible',
+    act:'−150 à 200 kcal/jour (sur les glucides), puis réévalue dans 2 semaines.'};
+  return {lvl:far?'bad':'warn',col:far?'var(--bad)':'var(--warn)',title:goal.mode==='cut'?'Perte trop rapide':(goal.mode==='bulk'&&r<=0?'Pas de prise':'Sous la cible'),
+    act:goal.mode==='bulk'?'+200 kcal/jour (sur les glucides), puis réévalue dans 2 semaines.':'+150 à 200 kcal/jour (sur les glucides), puis réévalue dans 2 semaines.'};
+}
+function lastBodyRaw(){const tr=bodyTrend();return tr.length?tr[tr.length-1]:null;}
+function addBodyweight(fromBanner){
+  const inp=document.getElementById(fromBanner?'bwp-input':'bw-input');if(!inp)return;
   const kg=parseFloat(String(inp.value).replace(',','.'));
   if(!isFinite(kg)||kg<30||kg>200){toast('Entre un poids valide (30–200 kg).');return;}
+  const di=document.getElementById('bw-date');
+  const date=(!fromBanner&&di&&di.value)?di.value:todayStr();
+  if(date>todayStr()){toast('La date ne peut pas être dans le futur.');return;}
   if(!S.bodyLog)S.bodyLog=[];
-  const today=todayStr();
-  const ex=S.bodyLog.find(e=>e.date===today);
-  if(ex)ex.kg=kg; else S.bodyLog.push({date:today,kg});
+  const ex=S.bodyLog.find(e=>e.date===date);
+  if(ex)ex.kg=r1(kg); else S.bodyLog.push({date,kg:r1(kg)});
   S.bodyLog.sort((a,b)=>a.date<b.date?-1:1);
-  inp.value='';sfx('tick');save();renderBody();toast('Poids enregistré : '+kg+' kg.');
+  inp.value='';if(di)di.value=todayStr();
+  sfx('tick');save();renderBody();
+  toast('Pesée enregistrée : '+fr1(kg)+' kg'+(date!==todayStr()?' ('+fmtDateShort(date)+')':'')+' · tendance '+fr1(currentBodyweight())+' kg.');
 }
-function weekAvgSeries(){
-  /* moyenne par semaine ISO */
-  const byW={};(S.bodyLog||[]).forEach(e=>{const w=isoWeekId(new Date(e.date+'T00:00:00'));(byW[w]=byW[w]||[]).push(e.kg);});
-  return Object.keys(byW).sort().map(w=>({w,avg:byW[w].reduce((a,b)=>a+b,0)/byW[w].length}));
+function bwStep(d){const i=document.getElementById('bwp-input');if(!i)return;const v=parseFloat(String(i.value).replace(',','.'));i.value=fr1((isFinite(v)?v:currentBodyweight())+d).replace(',','.');}
+function bwSnooze(){S.bwSnooze=todayStr();save();renderBody();}
+function addWaist(){
+  const inp=document.getElementById('wa-input');if(!inp)return;
+  const cm=parseFloat(String(inp.value).replace(',','.'));
+  if(!isFinite(cm)||cm<40||cm>200){toast('Entre un tour de taille valide (40–200 cm).');return;}
+  if(!S.waistLog)S.waistLog=[];
+  const d=todayStr(),ex=S.waistLog.find(e=>e.date===d);
+  if(ex)ex.cm=r1(cm);else S.waistLog.push({date:d,cm:r1(cm)});
+  S.waistLog.sort((a,b)=>a.date<b.date?-1:1);
+  inp.value='';sfx('tick');save();renderBody();toast('Tour de taille enregistré : '+fr1(cm)+' cm.');
+}
+function waistInfo(){
+  const wl=(S.waistLog||[]).filter(e=>e&&e.date&&isFinite(e.cm));if(!wl.length)return null;
+  const last=wl[wl.length-1],ld=dnum(last.date);
+  let ref=null;for(let i=wl.length-2;i>=0;i--){if(ld-dnum(wl[i].date)>=21){ref=wl[i];break;}}
+  return {last,ref,delta:ref?last.cm-ref.cm:null,weeks:ref?Math.round((ld-dnum(ref.date))/7):0,age:dnum(todayStr())-ld};
+}
+function renderBodyPrompt(){
+  const el=document.getElementById('bw-prompt');if(!el)return;
+  const today=todayStr(),has=(S.bodyLog||[]).some(e=>e.date===today);
+  if(has||S.bwSnooze===today){el.style.display='none';el.innerHTML='';return;}
+  const lr=lastBodyRaw(),pre=lr?lr.kg:BODY_DEFAULT;
+  el.style.display='';
+  el.innerHTML=`<div class="bwp-ico">⚖</div>
+    <div style="flex:1;min-width:150px"><b>Pesée du jour</b><br><span class="dim" style="font-size:12px">le matin à jeun · ${lr?'dernière : '+fr1(lr.kg)+' kg le '+fmtDateShort(lr.date):'aucune pesée encore'}</span></div>
+    <div class="bwp-step">
+      <button class="icobtn" onclick="bwStep(-0.1)" aria-label="moins 0,1 kg">−</button>
+      <input id="bwp-input" type="number" inputmode="decimal" step="0.1" min="30" max="200" value="${pre}" aria-label="Poids du jour en kg" onkeydown="if(event.key==='Enter'){event.preventDefault();addBodyweight(true);}">
+      <button class="icobtn" onclick="bwStep(0.1)" aria-label="plus 0,1 kg">+</button>
+    </div>
+    <button class="btn go sm" onclick="addBodyweight(true)">Enregistrer</button>
+    <button class="btn ghost sm" onclick="bwSnooze()" title="Masquer jusqu'à demain">Plus tard</button>`;
 }
 function renderBody(){
+  renderBodyPrompt();
   const el=document.getElementById('d-body');if(!el)return;
-  const log=(S.bodyLog||[]);
-  if(!log.length){el.innerHTML='<span class="dim">Aucune pesée. Saisis ton poids du matin à jeun — la moyenne hebdo et la tendance apparaîtront ici. (Défaut '+BODY_DEFAULT+' kg pour les exos au poids de corps tant que rien n\'est saisi.)</span>';return;}
-  const cur=log[log.length-1];
-  const wk=weekAvgSeries();
-  const lastAvg=wk[wk.length-1], prevAvg=wk.length>1?wk[wk.length-2]:null;
-  const dW=prevAvg?lastAvg.avg-prevAvg.avg:null;
-  const fd=w=>log.find(e=>isoWeekId(new Date(e.date+'T00:00:00'))===w).date;
-  const mon=ds=>{const d=new Date(ds+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d;};
-  const gap=prevAvg?Math.round((mon(fd(lastAvg.w))-mon(fd(prevAvg.w)))/6048e5):0;
-  const dLab=gap===1?'vs sem. −1':'vs '+(prevAvg?prevAvg.w.replace(/^\d+-/,''):'')+' (−'+gap+' sem.)';
-  const dCol=dW==null||gap!==1?'var(--dim)':(dW>=0.05&&dW<=0.35?'var(--ok)':(dW>0.35?'var(--warn)':(dW<-0.05?'var(--bad)':'var(--dim)')));
-  // sparkline des pesées brutes (30 dernières)
-  const pts=log.slice(-30);
-  const DAY=864e5,now=new Date();now.setHours(0,0,0,0);const tN=now.getTime(),T0=tN-91*DAY,T1=tN+91*DAY;
-  const tsOf=e=>new Date(e.date+'T00:00:00').getTime(),dfmt=t=>new Date(t).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'});
-  const shown=log.filter(e=>tsOf(e)>=T0&&tsOf(e)<=T1);
-  let chart;
-  if(!shown.length){chart='<div class="dim" style="margin-top:10px;font-size:13px">Aucune pesée sur les 3 derniers mois — les anciennes restent dans l\'historique (✎).</div>';}
+  const gt=document.getElementById('bw-goaltxt'),goal=bodyGoal(),tr=bodyTrend();
+  const ref=tr.length?tr[tr.length-1].t:BODY_DEFAULT,{lo,hi}=goalKg(goal,ref);
+  if(gt)gt.innerHTML=`Objectif : <b>${esc(goal.label)}</b> · ${sgn(goal.min,2)} à ${sgn(goal.max,2)} %/sem ≈ <b>${sgn(lo,2)} à ${sgn(hi,2)} kg/sem</b> à ${fr1(ref)} kg${goal.custom?' (réglage perso)':''}. La tendance sert aussi de poids de référence pour les exercices au poids de corps.`;
+  const di=document.getElementById('bw-date');if(di){di.max=todayStr();if(!di.value)di.value=todayStr();}
+  const wi=waistInfo();
+  const waistChip=wi?`<span class="wchip">Taille <b>${fr1(wi.last.cm)} cm</b>${wi.delta!=null?` <span class="dim">(${sgn(wi.delta)} cm en ${wi.weeks} sem.)</span>`:''}</span>`:'';
+  const waistDue=!wi||wi.age>=7?`<span class="wchip" style="border-color:var(--warn);color:var(--warn)">Tour de taille à mesurer${wi?' (dernier : '+fmtDateShort(wi.last.date)+')':''}</span>`:'';
+  if(!tr.length){el.innerHTML=`<div class="pchip-row">${waistChip}${waistDue}</div><span class="dim">Aucune pesée. Pèse-toi le matin à jeun : la tendance, la vitesse et le verdict apparaîtront ici. (Défaut ${BODY_DEFAULT} kg pour les exos au poids de corps tant que rien n'est saisi.)</span>`;return;}
+  const cur=tr[tr.length-1],age=dnum(todayStr())-cur.d,rate=bodyRate(tr),v=bodyVerdict(rate,goal,ref);
+  /* ---- graphique : 90 jours passés + couloir cible sur 28 jours ---- */
+  const tN=dnum(todayStr()),D0=tN-90,D1=tN+28;
+  const shown=tr.filter(p=>p.d>=D0&&p.d<=tN);
+  let chart='';
+  if(!shown.length){chart='<div class="dim" style="margin-top:10px;font-size:13px">Aucune pesée sur les 90 derniers jours — les anciennes restent dans l\'historique (✎).</div>';}
   else{
-    const base=shown[shown.length-1],tb=tsOf(base);
-    const rec=log.filter(e=>tsOf(e)>=tN-42*DAY&&tsOf(e)<=tN+DAY);
-    const w7=log.filter(e=>tsOf(e)>=tN-6*DAY&&tsOf(e)<=tN+DAY);
-    const baseKg=w7.length?w7.reduce((a,e)=>a+e.kg,0)/w7.length:base.kg,baseT=w7.length?tN:tb;
-    let slope=null;
-    if(rec.length>=3&&tsOf(rec[rec.length-1])-tsOf(rec[0])>=14*DAY){
-      const x0=tsOf(rec[0]),xs=rec.map(e=>(tsOf(e)-x0)/DAY),ys=rec.map(e=>e.kg),n=xs.length,mx=xs.reduce((a,b)=>a+b,0)/n,my=ys.reduce((a,b)=>a+b,0)/n;
-      slope=xs.reduce((a,x,i)=>a+(x-mx)*(ys[i]-my),0)/xs.reduce((a,x)=>a+(x-mx)*(x-mx),0);
-      slope=Math.max(-0.5/7,Math.min(0.5/7,slope));
-    }
-    const endKg=slope==null?null:baseKg+slope*(T1-baseT)/DAY;
-    const vals=shown.map(p=>p.kg).concat(endKg==null?[baseKg]:[baseKg,endKg]),lo=Math.min(...vals)-.5,hi=Math.max(...vals)+.5;
+    const tEnd=cur.t,cLo=tEnd+lo*4,cHi=tEnd+hi*4;
+    const vals=shown.flatMap(p=>[p.kg,p.t]).concat([cLo,cHi]),mn=Math.min(...vals)-.4,mx=Math.max(...vals)+.4;
     const W=320,H=170,L=38,R=12,T=20,B=28,pw=W-L-R;
-    const X=t=>L+(t-T0)/(T1-T0)*pw,Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
-    const grid=[lo,(lo+hi)/2,hi].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="rgba(255,255,255,.12)"/><text x="${L-6}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity=".6" font-size="11">${v.toFixed(1)}</text>`).join('');
-    let months='';for(let d=new Date(T0);d.getTime()<=T1;d.setDate(d.getDate()+1)){if(d.getDate()===1&&d.getTime()>T0){const x=X(d.getTime());months+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" stroke="rgba(255,255,255,.07)"/><text x="${x.toFixed(1)}" y="${H-8}" text-anchor="middle" fill="currentColor" fill-opacity=".6" font-size="10.5">${d.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')}</text>`;}}
-    const xT=X(tN),today=`<line x1="${xT.toFixed(1)}" x2="${xT.toFixed(1)}" y1="${T-4}" y2="${H-B}" stroke="var(--acc)" stroke-opacity=".55" stroke-dasharray="3 3"/><text x="${xT.toFixed(1)}" y="${T-8}" text-anchor="middle" fill="var(--acc)" font-size="10.5" font-weight="700">Aujourd'hui</text>`;
-    const line=shown.length>1?`<polyline points="${shown.map(p=>X(tsOf(p)).toFixed(1)+','+Y(p.kg).toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`:'';
-    const avgPt=w7.length>1?`<path d="M${X(baseT).toFixed(1)} ${(Y(baseKg)-5).toFixed(1)} l5 5 l-5 5 l-5 -5z" fill="none" stroke="#F4C15D" stroke-width="1.8"/>`:'';
-    const proj=endKg==null
-      ?avgPt+`<text x="${(X(tN)+(X(T1)-X(tN))/2).toFixed(1)}" y="${(Y(baseKg)+4).toFixed(1)}" text-anchor="middle" fill="currentColor" fill-opacity=".65" font-size="11.5" font-style="italic">Pas assez de recul</text>`
-      :avgPt+`<line x1="${X(baseT).toFixed(1)}" y1="${Y(baseKg).toFixed(1)}" x2="${X(T1).toFixed(1)}" y2="${Y(endKg).toFixed(1)}" stroke="var(--acc)" stroke-width="2" stroke-dasharray="5 4" stroke-opacity=".8"/><circle cx="${X(T1).toFixed(1)}" cy="${Y(endKg).toFixed(1)}" r="3.5" fill="none" stroke="var(--acc)" stroke-width="2"/><text x="${(X(T1)-4).toFixed(1)}" y="${(Y(endKg)-9).toFixed(1)}" text-anchor="end" fill="currentColor" font-size="11" font-weight="700">≈ ${endKg.toFixed(1)}</text>`;
-    let lx=1e9;const lab=new Set();for(let i=shown.length-1;i>=0;i--){const x=X(tsOf(shown[i]));if(lx-x>=30||i===shown.length-1){lab.add(i);lx=x;}}
-    const dots=shown.map((p,i)=>`<circle cx="${X(tsOf(p)).toFixed(1)}" cy="${Y(p.kg).toFixed(1)}" r="3.5" fill="${i===shown.length-1?'#F4C15D':'var(--acc)'}"/>`+(lab.has(i)?`<text x="${X(tsOf(p)).toFixed(1)}" y="${(Y(p.kg)+17).toFixed(1)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">${p.kg}</text>`:'')).join('');
-    const avgTxt=w7.length>1?`Départ de l'estimation : moyenne des ${w7.length} pesées des 7 derniers jours (◇ = ${baseKg.toFixed(1).replace('.',',')} kg)`:`Départ de l'estimation : ta dernière pesée (aucune autre pesée dans les 7 derniers jours)`;
-    let why;
-    if(slope==null)why=`Pas assez de recul pour estimer : il faut au moins 3 pesées réparties sur 14 jours minimum (tu en as ${rec.length} sur ${rec.length?Math.round((tsOf(rec[rec.length-1])-tsOf(rec[0]))/DAY):0} jour(s) sur les 42 derniers).`;
-    else{const wk=slope*7;why=`${avgTxt}. Pente : régression linéaire sur ${rec.length} pesées des 42 derniers jours, ${wk>=0?'+':'−'}${Math.abs(wk).toFixed(2).replace('.',',')} kg/sem (plafonnée à ±0,5) → ≈ ${endKg.toFixed(1)} kg le ${dfmt(T1)}.`;}
-    chart=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin-top:8px" aria-label="Poids de corps : 3 mois passés, estimation sur 3 mois">${grid}${months}${today}${line}${proj}${dots}</svg>
-      <div class="dim" style="font-size:11.5px;margin-top:6px">Fenêtre : 3 mois avant / 3 mois après aujourd'hui (pesées plus anciennes dans l'historique). Pointillés = estimation indicative, pas une prévision. ${why}</div>`;
+    const X=d=>L+(d-D0)/(D1-D0)*pw,Y=k=>T+(H-T-B)*(1-(k-mn)/(mx-mn));
+    const grid=[mn,(mn+mx)/2,mx].map(k=>`<line x1="${L}" x2="${W-R}" y1="${Y(k).toFixed(1)}" y2="${Y(k).toFixed(1)}" stroke="rgba(255,255,255,.12)"/><text x="${L-6}" y="${(Y(k)+4).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity=".6" font-size="11">${fr1(k)}</text>`).join('');
+    let months='';for(let d=D0+1;d<=D1;d++){const dt=new Date(d*DAYMS);if(dt.getDate()===1){const x=X(d);months+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" stroke="rgba(255,255,255,.07)"/><text x="${x.toFixed(1)}" y="${H-8}" text-anchor="middle" fill="currentColor" fill-opacity=".6" font-size="10.5">${dt.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')}</text>`;}}
+    const xT=X(tN),todayL=`<line x1="${xT.toFixed(1)}" x2="${xT.toFixed(1)}" y1="${T-4}" y2="${H-B}" stroke="var(--acc)" stroke-opacity=".55" stroke-dasharray="3 3"/><text x="${xT.toFixed(1)}" y="${T-8}" text-anchor="middle" fill="var(--acc)" font-size="10.5" font-weight="700">Aujourd'hui</text>`;
+    const xs=X(cur.d),x1=X(D1);
+    const corridor=`<polygon points="${xs.toFixed(1)},${Y(tEnd).toFixed(1)} ${x1.toFixed(1)},${Y(cHi).toFixed(1)} ${x1.toFixed(1)},${Y(cLo).toFixed(1)}" fill="var(--ok)" fill-opacity=".14" stroke="var(--ok)" stroke-opacity=".5" stroke-dasharray="4 3"/><text x="${(x1-3).toFixed(1)}" y="${(Math.min(Y(cHi),Y(cLo))-5).toFixed(1)}" text-anchor="end" fill="var(--ok)" font-size="10.5" font-weight="700">cible 4 sem.</text>`;
+    const dots=shown.map(p=>`<circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.kg).toFixed(1)}" r="2.6" fill="currentColor" fill-opacity=".45"><title>${fmtDateShort(p.date)} : ${fr1(p.kg)} kg (tendance ${fr1(p.t)})</title></circle>`).join('');
+    const tline=shown.length>1?`<polyline points="${shown.map(p=>X(p.d).toFixed(1)+','+Y(p.t).toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`:'';
+    const endDot=`<circle cx="${xs.toFixed(1)}" cy="${Y(tEnd).toFixed(1)}" r="4" fill="#F4C15D"/><text x="${(xs-6).toFixed(1)}" y="${(Y(tEnd)-9).toFixed(1)}" text-anchor="end" fill="currentColor" font-size="11" font-weight="700">${fr1(tEnd)}</text>`;
+    chart=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:460px;height:auto;display:block;margin-top:8px" role="img" aria-label="Poids de corps : pesées, tendance lissée et couloir cible">${grid}${months}${corridor}${todayL}${dots}${tline}${endDot}</svg>
+      <div class="dim" style="font-size:11.5px;margin-top:6px">Points gris = pesées brutes · ligne orange = tendance lissée (chaque pesée corrige la tendance de 10 % de l'écart ; elle réagit avec retard, c'est voulu) · zone verte = où la tendance devrait se trouver dans 4 semaines si tu restes dans la cible. Ce n'est pas une prévision.</div>`;
   }
-  el.innerHTML=`<div class="pchip-row">
-      <span class="wchip">Actuel <b>${cur.kg} kg</b> <span class="dim">(${fmtDateShort(cur.date)})</span></span>
-      <span class="wchip">Moyenne semaine <b>${lastAvg.avg.toFixed(1)} kg</b></span>
-      ${dW!=null?`<span class="wchip" style="border-color:${dCol}">${dLab} <b style="color:${dCol}">${dW>0?'+':''}${dW.toFixed(1)} kg</b></span>`:''}
-      <span class="wchip" style="cursor:pointer" onclick="openBodyModal()">${log.length} pesée${log.length>1?'s':''} ›</span>
+  const rateTxt=rate.ok?`${sgn(rate.kgWeek,2)} kg/sem <span class="dim">(${sgn(rate.kgWeek/ref*100,2)} %)</span>`:'—';
+  el.innerHTML=`<div class="bwverdict" style="border-color:${v.col}">
+      <div style="font-weight:700;color:${v.col}">${v.lvl==='ok'?'✓':v.lvl==='na'?'…':'⚠'} ${esc(v.title)}</div>
+      <div style="font-size:13px;margin-top:2px">${rate.ok?`Vitesse ${rateTxt} pour une cible de ${sgn(lo,2)} à ${sgn(hi,2)} kg/sem → `:''}${esc(v.act)}</div>
+      ${rate.ok?`<div class="dim" style="font-size:11.5px;margin-top:3px">Régression sur ${rate.n} pesées des 21 derniers jours (${rate.span} j couverts). Règle d'ajustement : guide Nutrition (onglet Système).</div>`:''}
     </div>
-    ${chart}`;
+    <div class="pchip-row">
+      <span class="wchip">Tendance <b>${fr1(cur.t)} kg</b></span>
+      <span class="wchip">Dernière pesée <b>${fr1(cur.kg)} kg</b> <span class="dim">(${fmtDateShort(cur.date)}${age>0?', il y a '+age+' j':''})</span></span>
+      <span class="wchip">Vitesse <b>${rateTxt}</b></span>
+      ${waistChip}${waistDue}
+      <span class="wchip" style="cursor:pointer" onclick="openBodyModal()">${tr.length} pesée${tr.length>1?'s':''} ›</span>
+    </div>
+    ${age>=7?`<div class="note" style="margin-bottom:8px">Dernière pesée il y a ${age} jours : la tendance et le poids de référence des exos au poids de corps datent de ce jour-là.</div>`:''}
+    ${chart}
+    ${wi&&wi.delta!=null&&goal.mode==='bulk'?`<div class="dim" style="font-size:11.5px;margin-top:6px">Tour de taille : indice d'évolution, pas une mesure de composition corporelle. Poids qui monte avec une taille stable = plutôt bon signe ; taille qui monte nettement plus vite que d'habitude = surplus sans doute trop élevé.</div>`:''}`;
+}
+function openGoalModal(){
+  const g=bodyGoal(),m=document.getElementById('modal');
+  m.innerHTML=`<h2 style="font-size:15px">⚙ Objectif de poids</h2>
+    <div class="grid" style="gap:12px">
+      <label class="fld">Mode<select id="bg-mode">${Object.keys(BODY_GOALS).map(k=>`<option value="${k}"${k===g.mode?' selected':''}>${esc(BODY_GOALS[k].label)}</option>`).join('')}</select></label>
+      <div class="row" style="gap:10px">
+        <label class="fld" style="flex:1">Min (%/sem)<input id="bg-min" type="number" step="0.05" value="${g.min}"></label>
+        <label class="fld" style="flex:1">Max (%/sem)<input id="bg-max" type="number" step="0.05" value="${g.max}"></label>
+      </div>
+      <div class="dim" id="bg-info" style="font-size:12.5px;line-height:1.5"></div>
+    </div>
+    <div class="row" style="margin-top:16px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <button class="btn ghost sm" id="bg-def">Valeurs par défaut du mode</button>
+      <span class="row" style="gap:8px"><button class="btn ghost sm" onclick="closeModal()">Annuler</button><button class="btn go sm" id="bg-ok">Enregistrer</button></span>
+    </div>`;
+  document.getElementById('modal-bg').classList.add('show');
+  const mo=document.getElementById('bg-mode'),mi=document.getElementById('bg-min'),ma=document.getElementById('bg-max'),inf=document.getElementById('bg-info');
+  const upd=()=>{const p=BODY_GOALS[mo.value],a=parseFloat(mi.value),b=parseFloat(ma.value),ref=currentBodyweight();
+    inf.innerHTML=(isFinite(a)&&isFinite(b)?`À ${fr1(ref)} kg : <b>${sgn(Math.min(a,b)*ref/100,2)} à ${sgn(Math.max(a,b)*ref/100,2)} kg/sem</b>.<br>`:'')+'Valeurs par défaut de ce mode : '+sgn(p.min,2)+' à '+sgn(p.max,2)+' %/sem — '+esc(p.src)+'.';};
+  mo.onchange=()=>{const p=BODY_GOALS[mo.value];mi.value=p.min;ma.value=p.max;upd();};
+  mi.oninput=upd;ma.oninput=upd;upd();
+  document.getElementById('bg-def').onclick=()=>{const p=BODY_GOALS[mo.value];mi.value=p.min;ma.value=p.max;upd();};
+  document.getElementById('bg-ok').onclick=()=>{
+    const a=parseFloat(mi.value),b=parseFloat(ma.value),p=BODY_GOALS[mo.value];
+    if(!isFinite(a)||!isFinite(b)||Math.abs(a)>2||Math.abs(b)>2){toast('Valeurs entre −2 et +2 %/sem.');return;}
+    S.bodyGoal=(Math.min(a,b)===p.min&&Math.max(a,b)===p.max)?{mode:mo.value}:{mode:mo.value,min:Math.min(a,b),max:Math.max(a,b)};
+    save();closeModal();renderBody();toast('Objectif enregistré : '+p.label+'.');};
 }
 
-/* ====== POIDS DE CORPS — historique éditable (corriger / supprimer / rattraper une pesée) ====== */
+/* ====== POIDS DE CORPS — historique éditable (pesées + tour de taille) ====== */
 /* Travail sur un brouillon : rien n'est appliqué tant que « Enregistrer » n'est pas cliqué. */
-let _bodyDraft=null;
+let _bodyDraft=null,_waistDraft=null;
 function openBodyModal(){
   _bodyDraft=JSON.parse(JSON.stringify(S.bodyLog||[]));
+  _waistDraft=JSON.parse(JSON.stringify(S.waistLog||[]));
   const m=document.getElementById('modal');
-  m.innerHTML=`<h2 style="font-size:15px">Historique des pesées</h2>
-    <p class="muted" style="font-size:13px;line-height:1.55">Corrige une valeur ou une date, supprime une pesée erronée, ou rattrape une pesée oubliée.
+  m.innerHTML=`<h2 style="font-size:15px">Historique des mesures</h2>
+    <p class="muted" style="font-size:13px;line-height:1.55">Corrige une valeur ou une date, supprime une mesure erronée, ou rattrape un oubli.
       <span class="dim">Rien n'est enregistré tant que tu n'as pas cliqué « Enregistrer » — « Annuler » remet tout comme avant.</span></p>
-    <div id="bl-rows" style="display:grid;gap:8px;max-height:44vh;overflow:auto;margin:12px 0;padding-right:4px"></div>
+    <div class="dim" style="font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-top:10px">Pesées (kg)</div>
+    <div id="bl-rows" style="display:grid;gap:8px;max-height:32vh;overflow:auto;margin:8px 0;padding-right:4px"></div>
     <button class="btn ghost sm" id="bl-add">+ Ajouter une pesée</button>
+    <div class="dim" style="font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-top:16px">Tour de taille (cm)</div>
+    <div id="wl-rows" style="display:grid;gap:8px;max-height:22vh;overflow:auto;margin:8px 0;padding-right:4px"></div>
+    <button class="btn ghost sm" id="wl-add">+ Ajouter une mesure</button>
     <div class="row" style="margin-top:16px;justify-content:flex-end">
       <button class="btn ghost sm" id="bl-cancel">Annuler</button>
       <button class="btn go sm" id="bl-save">Enregistrer</button>
     </div>`;
   document.getElementById('modal-bg').classList.add('show');
   document.getElementById('bl-cancel').onclick=closeModal;
-  document.getElementById('bl-add').onclick=bodyAddRow;
+  document.getElementById('bl-add').onclick=()=>{_bodyDraft.push({date:todayStr(),kg:currentBodyweight()});renderBodyRows();};
+  document.getElementById('wl-add').onclick=()=>{const l=_waistDraft[_waistDraft.length-1];_waistDraft.push({date:todayStr(),cm:l?l.cm:80});renderBodyRows();};
   document.getElementById('bl-save').onclick=bodySaveDraft;
   renderBodyRows();
 }
-function renderBodyRows(){
-  const c=document.getElementById('bl-rows');if(!c)return;
-  if(!_bodyDraft.length){c.innerHTML='<span class="dim">Aucune pesée. Utilise « + Ajouter une pesée ».</span>';return;}
-  // affichage du plus récent au plus ancien, en conservant l'index réel du brouillon
-  const order=_bodyDraft.map((e,i)=>i).sort((a,b)=>_bodyDraft[a].date<_bodyDraft[b].date?1:-1);
-  c.innerHTML=order.map(i=>`<div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap">
-      <input type="date" value="${esc(_bodyDraft[i].date)}" style="flex:1;min-width:0;height:36px" oninput="bodySetRow(${i},'date',this.value)">
-      <input type="number" inputmode="decimal" step="0.1" min="30" max="200" value="${_bodyDraft[i].kg}" style="width:88px;height:36px;text-align:center" oninput="bodySetRow(${i},'kg',this.value)">
-      <span class="dim" style="font-size:12px">kg</span>
-      <button class="icobtn del" title="Supprimer cette pesée" onclick="bodyDelRow(${i})">✕</button>
+function draftRows(list,kind,unit,min,max){
+  if(!list.length)return '<span class="dim">Aucune mesure.</span>';
+  const order=list.map((e,i)=>i).sort((a,b)=>list[a].date<list[b].date?1:-1);
+  return order.map(i=>`<div class="row" style="gap:8px;align-items:center;flex-wrap:nowrap">
+      <input type="date" value="${esc(list[i].date)}" max="${todayStr()}" style="flex:1;min-width:0;height:36px" oninput="bodySetRow('${kind}',${i},'date',this.value)">
+      <input type="number" inputmode="decimal" step="0.1" min="${min}" max="${max}" value="${list[i][unit]}" style="width:88px;height:36px;text-align:center" oninput="bodySetRow('${kind}',${i},'${unit}',this.value)">
+      <span class="dim" style="font-size:12px">${unit}</span>
+      <button class="icobtn del" title="Supprimer" onclick="bodyDelRow('${kind}',${i})">✕</button>
     </div>`).join('');
 }
-function bodySetRow(i,k,v){
-  if(!_bodyDraft||!_bodyDraft[i])return;
-  _bodyDraft[i][k]=(k==='kg')?parseFloat(String(v).replace(',','.')):v;
+function renderBodyRows(){
+  const c=document.getElementById('bl-rows'),w=document.getElementById('wl-rows');if(!c)return;
+  c.innerHTML=draftRows(_bodyDraft,'kg','kg',30,200);
+  if(w)w.innerHTML=draftRows(_waistDraft,'cm','cm',40,200);
 }
-function bodyAddRow(){
-  _bodyDraft.push({date:todayStr(),kg:currentBodyweight()});
-  renderBodyRows();
+function bodySetRow(kind,i,k,v){
+  const list=kind==='cm'?_waistDraft:_bodyDraft;if(!list||!list[i])return;
+  list[i][k]=(k==='kg'||k==='cm')?parseFloat(String(v).replace(',','.')):v;
 }
-function bodyDelRow(i){ _bodyDraft.splice(i,1); renderBodyRows(); }
-function bodySaveDraft(){
-  const clean=[];
-  for(const e of _bodyDraft){
-    if(!e.date){toast('Une pesée n\'a pas de date.');return;}
-    if(!isFinite(e.kg)||e.kg<30||e.kg>200){toast('Poids invalide (30–200 kg) au '+fmtDateShort(e.date)+'.');return;}
-    clean.push({date:e.date,kg:Math.round(e.kg*10)/10});
+function bodyDelRow(kind,i){(kind==='cm'?_waistDraft:_bodyDraft).splice(i,1);renderBodyRows();}
+function cleanDraft(list,unit,min,max,what){
+  const byDate={};
+  for(const e of list){
+    if(!e.date){toast('Une '+what+' n\'a pas de date.');return null;}
+    if(e.date>todayStr()){toast('Une '+what+' est datée dans le futur ('+fmtDateShort(e.date)+').');return null;}
+    if(!isFinite(e[unit])||e[unit]<min||e[unit]>max){toast(what.charAt(0).toUpperCase()+what.slice(1)+' invalide ('+min+'–'+max+' '+unit+') au '+fmtDateShort(e.date)+'.');return null;}
+    byDate[e.date]={date:e.date,[unit]:r1(e[unit])};   // une seule mesure par date : la dernière saisie l'emporte
   }
-  // une seule pesée par date : la dernière saisie l'emporte
-  const byDate={};clean.forEach(e=>{byDate[e.date]=e;});
-  S.bodyLog=Object.keys(byDate).sort().map(d=>byDate[d]);
-  save();closeModal();render();toast('Pesées mises à jour.');
+  return Object.keys(byDate).sort().map(d=>byDate[d]);
+}
+function bodySaveDraft(){
+  const b=cleanDraft(_bodyDraft,'kg',30,200,'pesée');if(!b)return;
+  const w=cleanDraft(_waistDraft,'cm',40,200,'mesure de taille');if(!w)return;
+  S.bodyLog=b;S.waistLog=w;
+  save();closeModal();render();toast('Mesures mises à jour.');
 }
 
 /* ====== RADAR 9 ZONES ====== */
@@ -2215,13 +2351,6 @@ if(pEdit)pEdit.onclick=()=>{
 /* e1RM Epley — pertinent jusqu'à ~12-15 reps, utilisé comme indice de progression relative */
 function e1rm(w,r){return w*(1+Math.min(r,15)/30);}
 function exoKey(n){return String(n||'').toLowerCase().trim();}
-function bodyAt(date){
-  if(S.bodyLog&&S.bodyLog.length){
-    let v=null;for(const e of S.bodyLog){if(e.date<=date)v=e.kg;else break;}
-    return v!=null?v:S.bodyLog[0].kg;
-  }
-  return BODY_DEFAULT;
-}
 function bestSetOf(d,bodyKg){
   /* meilleure série (e1RM). Poids de corps : charge = poids du corps (+ lest si saisi >2 kg).
      Sinon : charges réelles uniquement (w ≥ 2 kg, ce qui ignore l'ancien « 1 »). */
@@ -2549,10 +2678,16 @@ function sfx(kind){
 const sndBtn=document.getElementById('snd');
 function syncSnd(){sndBtn.textContent=S.soundOn===false?'🔇':'🔊';}
 sndBtn.onclick=()=>{S.soundOn=S.soundOn===false;save();syncSnd();if(S.soundOn!==false)sfx('tick');};
-{const b=document.getElementById('bw-add'),i=document.getElementById('bw-input'),ed=document.getElementById('bw-edit');
- if(b)b.onclick=addBodyweight;
+{const b=document.getElementById('bw-add'),i=document.getElementById('bw-input'),ed=document.getElementById('bw-edit'),
+   g=document.getElementById('bw-goal'),wa=document.getElementById('wa-add'),wi=document.getElementById('wa-input');
+ if(b)b.onclick=()=>addBodyweight(false);
  if(ed)ed.onclick=openBodyModal;
- if(i)i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addBodyweight();}});}
+ if(g)g.onclick=openGoalModal;
+ if(wa)wa.onclick=addWaist;
+ if(i)i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addBodyweight(false);}});
+ if(wi)wi.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addWaist();}});}
+/* le bandeau « Pesée du jour » réapparaît si l'appli reste ouverte d'un jour à l'autre */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')renderBody();});
 {const pn=document.getElementById('prog-new');if(pn)pn.onclick=newCycle;}
 
 /* ====================== LEVEL UP ====================== */
