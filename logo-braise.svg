@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F5DDA0"/><stop offset=".5" stop-color="#D9AE62"/><stop offset="1" stop-color="#A97B3A"/></linearGradient>
+ <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#221A14"/><stop offset="1" stop-color="#17110D"/></linearGradient>
+ <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2E241C"/><stop offset="1" stop-color="#261E17"/></linearGradient>
+ <linearGradient id="line" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#EDB766"/><stop offset="1" stop-color="#FAD9A0"/></linearGradient>
+ <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="inset" x="-5%" y="-5%" width="110%" height="110%"><feOffset dy="10"/><feGaussianBlur stdDeviation="12" result="o"/><feComposite in="o" in2="SourceAlpha" operator="out" result="s"/><feFlood flood-color="#000" flood-opacity=".55"/><feComposite in2="s" operator="in"/><feComposite in2="SourceGraphic" operator="over"/></filter>
+</defs><rect width="1024" height="1024" fill="url(#gold)"/>
+<rect width="1024" height="1024" fill="url(#sheen)"/>
+<rect x="112" y="112" width="800" height="800" rx="128" fill="#6E4E22" opacity=".55"/>
+<rect x="120" y="122" width="784" height="784" rx="122" fill="url(#panel)" filter="url(#inset)"/><rect x="166" y="168" width="334" height="300" rx="58" fill="url(#tile)"/>
+<rect x="526" y="168" width="334" height="300" rx="58" fill="url(#tile)"/>
+<rect x="166" y="494" width="694" height="366" rx="58" fill="url(#tile)"/><g fill="none" stroke-linecap="round">
+ <circle cx="333" cy="330" r="92" stroke="#3C3129" stroke-width="24"/>
+ <path d="M333.0 238.0 A92 92 0 1 1 241.0 330.0" stroke="#EDB766" stroke-width="24" filter="url(#glow)"/>
+ <path d="M333 208 V224" stroke="#EDB766" stroke-width="22"/>
+ <path d="M307 202 H359" stroke="#EDB766" stroke-width="20"/>
+ <path d="M333 330 L377 290" stroke="#8E8378" stroke-width="16"/>
+</g><circle cx="333" cy="330" r="13" fill="#8E8378"/><g>
+ <rect x="601" y="312" width="184" height="36" rx="14" fill="#8E8378"/>
+ <rect x="589" y="250" width="44" height="160" rx="16" fill="#EDB766"/>
+ <rect x="753" y="250" width="44" height="160" rx="16" fill="#EDB766"/>
+ <rect x="551" y="282" width="32" height="96" rx="12" fill="#EDB766"/>
+ <rect x="803" y="282" width="32" height="96" rx="12" fill="#EDB766"/>
+</g><rect x="218" y="760" width="92" height="62" rx="16" fill="#8E8378" opacity="0.28"/><rect x="338" y="704" width="92" height="118" rx="16" fill="#8E8378" opacity="0.34"/><rect x="458" y="648" width="92" height="174" rx="16" fill="#8E8378" opacity="0.42"/><rect x="578" y="592" width="92" height="230" rx="16" fill="#8E8378" opacity="0.5"/><path d="M206 732 H322 V676 H442 V620 H562 V564 H690"
+   fill="none" stroke="url(#line)" stroke-width="22" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/><g filter="url(#glow)"><path d="M748 514 L798 564 L748 614 L698 564Z" fill="#FAD9A0"/>
+ <path d="M748 514 L798 564 L748 564 Z" fill="#fff" opacity=".4"/></g></svg>
