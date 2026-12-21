@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SYSTÈME — Entraînement</title>
+<!-- v3.7 : programmes au choix (Système → Programme actif) : Maison 3 × 60' corps entier (haltères réglables + élastiques, sans saut ni squat complet), Salle reprise 3 × 60' (sans haltérophilie), ancien Haut/Bas ×2 mis de côté ; textes, cibles par bloc, échauffements, objectif hebdo et XP/semaine suivent le programme actif (migration progVersion 7) -->
 <!-- v3.6 : thème inspiré du Dashboard (fond ardoise #111827/#1F2937, accent or par défaut) + Réglages ⚙ : 13 couleurs d'accent du Dashboard, couleur libre, fond Ardoise ou Braise ; texte sur l'accent noir ou blanc selon le contraste -->
 <!-- v3.5 : suivi du poids — bandeau « Pesée du jour » (±0,1, rattrapage par date), tendance lissée 10 % (Hacker's Diet), vitesse sur 21 j, verdict relié à la règle nutrition, objectif réglable en %/sem (masse / recompo / sèche), tour de taille hebdo, poids de référence des exos au PdC = tendance -->
 <!-- v3.4 : dates en heure locale (raid après minuit daté de la veille), ordre des migrations v5/v6, « -Infinity kg » sur l'haltéro, barre live = séries réellement validées, verrou d'écran unique, points de restauration allégés + repli si stockage plein, sauvegarde illisible mise de côté, textes XP/rangs alignés sur le code -->
@@ -496,6 +497,15 @@ nav button{flex:0 0 auto;white-space:nowrap}
 #screen-guide .panel:not(.collapsed)>h3::after{transform:rotate(90deg)}
 #screen-guide .panel.collapsed>:not(h3){display:none}
 #screen-guide .panel.collapsed>h3{margin-bottom:0}
+#screen-guide #prog-panel>h3{cursor:default}
+#screen-guide #prog-panel>h3::after{content:none}
+.progpick{display:grid;gap:10px}
+.progopt{display:flex;gap:12px;align-items:center;text-align:left;width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(var(--acc-rgb),.22);background:rgba(var(--acc-rgb),.04);color:var(--txt);font:inherit;cursor:pointer}
+.progopt.on{border-color:var(--acc);background:rgba(var(--acc-rgb),.12)}
+.progopt .po-ico{font-size:22px;flex:none}
+.progopt .po-t{font-size:13.5px;line-height:1.5}
+.progopt .po-t .dim{font-size:12.5px}
+body:not([data-p="maison"]) [data-prog="maison"],body:not([data-p="salle"]) [data-prog="salle"],body:not([data-p="hautbas"]) [data-prog="hautbas"]{display:none!important}
 .lvrow{display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:center;padding:11px 8px;border-bottom:1px solid var(--line)}
 .lvrow .ln{font-family:var(--fhead);font-weight:800;font-size:22px;text-align:center;line-height:1.1}
 .lvrow .ln small{display:block;font-size:14px}
@@ -634,7 +644,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
 <section class="screen" id="screen-sessions">
   <div class="panel" style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
     <div><h3 style="margin:0">Grimoire des séances</h3>
-      <span class="dim" style="font-size:12.5px">Hypertrophie · 4 séances de 60' en salle · Haut/Bas ×2 — entièrement modifiable</span></div>
+      <span class="dim" style="font-size:12.5px" id="sess-sub"></span></div>
     <div style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="btn sm go" onclick="openSessionModal(null)">+ Nouvelle séance</button>
     </div>
@@ -684,8 +694,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h3 style="margin:0">20 niveaux / 6 rangs</h3>
       <button class="btn ghost sm" style="margin-left:auto" id="p-edit">✎ Éditer les récompenses</button></div>
     <div style="margin-top:10px"><button class="btn ghost sm" onclick="resetProgress()">↺ Repartir niveau 1 (historique conservé)</button></div>
-    <div class="dim" style="font-size:12px;margin:10px 0">Calibrage : une séance ≈ 17-20 séries ≈ 220-250 XP → 4 séances/semaine ≈ 900-1 000 XP.
-      Avec le programme salle, tu montes un peu plus vite qu'avant : rang C vers les semaines 5-6 · rang B vers le 3<sup>e</sup> mois · rang S après ≈ 10 mois de constance.</div>
+    <div class="dim" style="font-size:12px;margin:10px 0" id="xp-cal"></div>
     <div id="p-table"></div>
   </div>
   <div class="panel"><h3>Rangs de zone corporelle</h3>
@@ -717,6 +726,10 @@ details.rcard[open] .chev{transform:rotate(90deg)}
 
 <!-- ================= SYSTÈME ================= -->
 <section class="screen" id="screen-guide">
+  <div class="panel" id="prog-panel" style="margin-bottom:16px"><h3>Programme actif</h3>
+    <p class="muted" style="line-height:1.7;margin-bottom:10px">Choisis le programme qui colle à ta vie du moment. Changer range les séances du programme actuel (avec tes modifs) et démarre un nouveau cycle de 12 semaines. XP, records, archives, pesées et séances perso sont conservés.</p>
+    <div id="prog-pick" class="progpick"></div>
+  </div>
   <div class="panel" style="margin-bottom:16px"><h3>Règles d'XP</h3>
     <p class="muted" style="line-height:1.8">
     <b>+10 XP</b> par série validée (✓) pendant un raid — <b>+5 XP</b> sur les exercices techniques (arraché, épaulé) : séries courtes, non fatigantes, elles ne doivent pas gonfler ta progression de rang.<br>
@@ -726,7 +739,26 @@ details.rcard[open] .chev{transform:rotate(90deg)}
     <b>Niveau & rang du joueur :</b> calculés sur l'XP totale des raids archivés. Abandonner un raid ne rapporte rien.<br>
     <b>Échauffement :</b> checklist au début de chaque raid (0 XP) — cardio léger, mobilité, puis séries d'approche progressives sur le premier exercice lourd. Les séries d'approche ne se saisissent pas comme séries de travail.</p>
   </div>
-  <div class="panel" style="margin-bottom:16px"><h3>Principes du programme</h3>
+  <div class="panel" data-prog="maison" style="margin-bottom:16px"><h3>Principes du programme</h3>
+    <p class="muted" style="line-height:1.8">
+    <b>Format :</b> 3 séances de 60' à la maison (≈ 8' d'échauffement + ≈ 50' de travail), <b>corps entier</b> : chaque muscle est travaillé 2 à 3 fois par semaine.<br>
+    <b>Matériel :</b> haltères réglables (2 × 12 kg ou 1 × 16 kg) et élastiques. Ni barre ni banc : une chaise et le canapé servent d'appui. Les élastiques s'ancrent en hauteur (porte) ou en bas (pied de meuble lourd).<br>
+    <b>Contraintes :</b> pas de squat complet (mobilité de cheville), zéro saut. Les jambes passent par des exercices où le tibia reste vertical ou où c'est la hanche qui travaille : squat espagnol, SDT roumain, pont fessier, leg extension et leg curl élastiques, plus la fente bulgare limitée à l'amplitude que ta cheville permet. La presse et les mollets faits chez le kiné s'ajoutent à ce volume.<br>
+    <b>Charges légères :</b> avec 12-16 kg, beaucoup de séries se feront entre 12 et 25 reps. Pour la prise de muscle, ça marche si la série se termine près de l'échec (RIR 0-2) : charges légères et lourdes donnent une hypertrophie comparable (Schoenfeld et al. 2017, méta-analyse, JSCR 31(12)). La force maximale, elle, progresse davantage avec des charges lourdes : elle reviendra en salle. À 20 % du max, c'est moins efficace qu'entre 40 et 80 % (Lasevicius et al. 2018, EJSS 18(6)) : d'où les variantes plus dures plutôt que des reps à l'infini.<br>
+    <b>Progression, dans cet ordre :</b> ① des reps dans la fourchette ② haut de fourchette sur toutes les séries au RIR cible → haltère +1 cran ③ charge max atteinte → durcis : descente en 3", pause, unilatéral, élastique en plus, variante plus dure. L'appli te le rappelle (💡).<br>
+    <b>Gain de temps :</b> supersets sur l'isolation — à volume égal, ils réduisent nettement la durée de séance (Iversen et al. 2021, revue, Sports Med 51(10)).<br>
+    <b>Volume hebdo (séries directes) :</b> épaules 12 · dos 11 (+ face pull et oiseau) · pectoraux 10 · quadriceps 9 et ischios/fessiers 9 (+ kiné) · biceps 6 · triceps 6 · abdos 6 · mollets 3 (+ kiné). Tous au-dessus du minimum d'environ 4 séries par muscle et par semaine retenu par Iversen et al. 2021.</p>
+  </div>
+  <div class="panel" data-prog="salle" style="margin-bottom:16px"><h3>Principes du programme</h3>
+    <p class="muted" style="line-height:1.8">
+    <b>Format :</b> 3 séances de 60' en salle, vestiaire à vestiaire, <b>corps entier</b> : chaque muscle travaillé environ 2 fois par semaine.<br>
+    <b>Ce qui change par rapport à l'ancien programme :</b> plus d'haltérophilie, plus de squat barre complet ni de saut. Les quadriceps passent par la presse (pieds placés là où la cheville est confortable), la presse unilatérale et le leg extension ; la chaîne postérieure par le RDL, le hip thrust et les leg curls.<br>
+    <b>Reprise :</b> activer ce programme relance le cycle en semaine 1 (calibrage, RIR 2-3) : retrouve tes charges sans forcer.<br>
+    <b>Intensité :</b> RIR 1-2 sur les polyarticulaires, RIR 0-1 sur l'isolation.<br>
+    <b>Progression :</b> double progression — haut de fourchette sur toutes les séries au RIR cible → +2,5 kg (ou le plus petit cran de l'haltère ou de la machine), puis retour en bas de fourchette.<br>
+    <b>Volume hebdo (séries directes) :</b> dos 12 · ischios/fessiers 12 · quadriceps 10 · pectoraux 10 · épaules 9 · mollets 6 · abdos 6 · biceps 3 · triceps 3 (le reste vient des tirages et des développés).</p>
+  </div>
+  <div class="panel" data-prog="hautbas" style="margin-bottom:16px"><h3>Principes du programme</h3>
     <p class="muted" style="line-height:1.8">
     <b>Format :</b> 4 séances de 60' en salle, vestiaire à vestiaire (~50' effectives). <b>Haut / Bas ×2</b> : chaque muscle est travaillé 2 fois par semaine — le meilleur rapport volume / récupération sur 4 séances.<br>
     <b>Structure d'une séance :</b> le mouvement le plus exigeant d'abord (arraché, épaulé, traction lestée, RDL) tant que tu es frais, puis le volume, puis l'isolation en superset pour tenir dans les 50 minutes.<br>
@@ -736,7 +768,23 @@ details.rcard[open] .chev{transform:rotate(90deg)}
     <b>Progression :</b> double progression sur tout le reste — haut de fourchette atteint sur <i>toutes</i> les séries au RIR cible → <b>+2,5 kg</b> la séance suivante, puis tu repars en bas de fourchette. Sur l'arraché et l'épaulé, autre règle : <b>+2,5 kg après 3 séances sans aucune rep ratée</b>. L'appli affiche le bon rappel (💡) selon l'exercice.<br>
     <b>Volume hebdo :</b> 10 séries/semaine pour quadriceps, ischios et dos · 9 pour les épaules · 7 pour les pectoraux · 8 pour les mollets et les abdos · 3 directes pour biceps et triceps. Le coût de l'haltéro se limite à 1 série d'épaules, 1 de dos et 1 d'abdos — négligeable devant la fourchette efficace.</p>
   </div>
-  <div class="note" style="margin-bottom:16px">
+  <div class="note" data-prog="maison" style="margin-bottom:16px">
+    <b>Règles d'enchaînement :</b><br>
+    • <b>Semaine type :</b> Lun A · Mer B · Ven C. Décale librement ; si possible, un jour sans séance entre deux séances.<br>
+    • <b>Deux jours d'affilée ?</b> Possible : A et B ne chargent pas les mêmes jambes (quadriceps puis chaîne postérieure).<br>
+    • <b>Jour de kiné :</b> sa presse et ses mollets comptent dans ton volume jambes. S'il a chargé les jambes le jour même ou la veille, fais tes séries jambes à RIR 2-3 et saute les mollets.<br>
+    • <b>Douleur articulaire</b> (pas la brûlure musculaire) → tu arrêtes l'exercice et tu en parles au kiné.<br>
+    • Seulement 2 séances une semaine : garde A et B.
+  </div>
+  <div class="note" data-prog="salle" style="margin-bottom:16px">
+    <b>Règles d'enchaînement :</b><br>
+    • <b>Semaine type :</b> Lun A · Mer B · Ven C. Décale librement ; si possible, un jour sans séance entre deux séances.<br>
+    • <b>Jour de kiné :</b> sa presse et ses mollets comptent dans ton volume jambes. S'il a chargé les jambes le jour même ou la veille, fais tes séries jambes à RIR 2-3.<br>
+    • <b>Douleur articulaire</b> (pas la brûlure musculaire) → tu arrêtes l'exercice et tu en parles au kiné.<br>
+    • <b>Haltérophilie et squat complet :</b> seulement quand la cheville et le kiné le permettent. Le programme « Haut/Bas ×2 (ancien) » reste disponible au-dessus.<br>
+    • Seulement 2 séances une semaine : garde A et B.
+  </div>
+  <div class="note" data-prog="hautbas" style="margin-bottom:16px">
     <b>Règles d'enchaînement :</b><br>
     • <b>Alterne Haut et Bas</b> — jamais deux séances du bas consécutives : 48 h minimum entre Bas A (épaulé) et Bas B (RDL), ils partagent les mêmes ischios et le même bas du dos.<br>
     • <b>Jamais d'haltérophilie sur mauvaise nuit</b> — c'est le premier exercice à sauter, pas le dernier : la technique se dégrade avant la force. Nuit coupée → tu démarres directement à l'exercice 2.<br>
@@ -754,6 +802,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
     <div class="dim" id="prog-start-info" style="font-size:12.5px;margin-top:6px"></div>
     <div class="dim" style="font-size:12.5px;margin-top:8px;line-height:1.6"><b>Changer de programme après 12 semaines ?</b> Trois façons, selon ce que tu veux :<br>
       • <b>Même structure, nouveau cycle d'intensité</b> : clique « Démarrer un nouveau cycle » (remet la semaine à 1 aujourd'hui). Tes séances, ton XP, tes records et ton historique sont conservés.<br>
+      • <b>Autre programme</b> : « Programme actif » en haut de cet onglet (Maison, Salle reprise, ancien Haut/Bas).<br>
       • <b>Nouvelles séances/exercices</b> : édite librement le Grimoire (onglet Séances) — ✎ pour modifier, dupliquer ou supprimer, « + Nouvelle séance » pour repartir de zéro. Rien n'est figé.<br>
       • <b>Repartir totalement à neuf</b> : « Réinitialiser tout » plus bas (efface l'historique — pense à Exporter d'abord).</div>
   </div>
@@ -761,6 +810,33 @@ details.rcard[open] .chev{transform:rotate(90deg)}
   <details class="panel ref">
     <summary>Plan de progression · 12 semaines</summary>
     <div class="rbody">
+      <div data-prog="maison">
+      <p>Ce plan se superpose à tes <b>3 séances maison</b> (A · B · C). Il ne change pas les exercices : il pilote l'<b>intensité</b> — combien de reps, à quel RIR, quand durcir et quand lever le pied.</p>
+      <h4>1 · La semaine type</h4>
+      <div class="tblwrap"><table>
+        <tr><th>Jour</th><th>Séance</th><th>Ouverture</th><th>Dominante</th></tr>
+        <tr><td>Lundi</td><td><b>A — Poussée &amp; quadriceps</b></td><td>Fente bulgare → pompes</td><td>Quadriceps, pectoraux, épaules, dos, triceps</td></tr>
+        <tr><td>Mercredi</td><td><b>B — Tirage &amp; chaîne postérieure</b></td><td>SDT roumain unilatéral → tirage élastique</td><td>Ischios/fessiers, dos, pectoraux, biceps, abdos</td></tr>
+        <tr><td>Vendredi</td><td><b>C — Corps entier</b></td><td>Squat espagnol → militaire unilatéral</td><td>Quadriceps, épaules, dos, pectoraux, bras</td></tr>
+        <tr><td>Autres jours</td><td colspan="3"><i>Repos, marche, kiné</i></td></tr>
+      </table></div>
+      <h4>2 · Volume hebdomadaire par muscle</h4>
+      <p>De 6 à 12 séries directes par muscle (détail dans « Principes du programme »), plus la presse et les mollets du kiné.</p>
+      </div>
+      <div data-prog="salle">
+      <p>Ce plan se superpose à tes <b>3 séances en salle</b> (A · B · C). Il ne change pas les exercices : il pilote l'<b>intensité</b>.</p>
+      <h4>1 · La semaine type</h4>
+      <div class="tblwrap"><table>
+        <tr><th>Jour</th><th>Séance</th><th>Ouverture · exercice lourd</th><th>Dominante</th></tr>
+        <tr><td>Lundi</td><td><b>A — Presse &amp; poussée</b></td><td>Presse à cuisses → développé couché haltères</td><td>Quadriceps, pectoraux, dos, ischios</td></tr>
+        <tr><td>Mercredi</td><td><b>B — Chaîne postérieure &amp; épaules</b></td><td>SDT roumain → militaire haltères</td><td>Ischios/fessiers, épaules, dos, bras</td></tr>
+        <tr><td>Vendredi</td><td><b>C — Tirage &amp; fessiers</b></td><td>Hip thrust → tractions</td><td>Fessiers, dos, quadriceps, pectoraux</td></tr>
+        <tr><td>Autres jours</td><td colspan="3"><i>Repos, marche, kiné</i></td></tr>
+      </table></div>
+      <h4>2 · Volume hebdomadaire par muscle</h4>
+      <p>De 9 à 12 séries directes pour les grands groupes (détail dans « Principes du programme »).</p>
+      </div>
+      <div data-prog="hautbas">
       <p>Ce plan se superpose à tes <b>4 séances en salle</b> (Haut A · Bas A · Haut B · Bas B). Il ne change pas les exercices : il pilote l'<b>intensité</b> — combien de reps, à quel RIR, quand pousser et quand lever le pied.</p>
 
       <h4>1 · La semaine type</h4>
@@ -790,6 +866,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
         <tr><td>Abdos</td><td>8</td><td>Relevé de jambes 3 + crunch câble 2 + roulette 3</td></tr>
       </table></div>
 
+      </div>
       <h4>3 · Périodisation en un coup d'œil</h4>
       <div class="tblwrap"><table>
         <tr><th>Sem.</th><th>Bloc</th><th>Objectif</th><th>Consigne</th></tr>
@@ -797,13 +874,15 @@ details.rcard[open] .chev{transform:rotate(90deg)}
         <tr><td>2-5</td><td>Accumulation</td><td>Construire le volume</td><td>RIR 1-2 sur les lourds · 0-1 sur l'isolation · +reps chaque semaine</td></tr>
         <tr><td>6</td><td><b>Deload</b></td><td>Récupérer</td><td>−1 série/exo, charge −10 %, RIR +2, pas d'échec</td></tr>
         <tr><td>7-9</td><td>Intensification</td><td>Charges lourdes</td><td>RIR 1, bas de fourchette, repos complets sur les lourds</td></tr>
-        <tr><td>10-11</td><td>Pic / PR</td><td>Tester les maxis</td><td>Test 5RM squat, militaire, rowing, traction lestée max · sur arraché/épaulé : singles &le;85 %, jamais de max à froid</td></tr>
+        <tr><td>10-11</td><td>Pic / PR</td><td>Tester les maxis</td><td>Tester tes maxis sur les exercices principaux (charge ou reps selon le programme) · jamais de max à froid<span data-prog="hautbas"> · arraché/épaulé : singles &le;85 %</span></td></tr>
         <tr><td>12</td><td>Deload + bilan</td><td>Récup + mesures</td><td>Léger, photos et mensurations, puis nouveau cycle</td></tr>
       </table></div>
 
       <h4>4 · Progression par exercice</h4>
       <p><b>Double progression :</b> tu montes en reps dans la fourchette, et quand tu atteins le haut sur <i>toutes</i> les séries au RIR cible, tu ajoutes <b>+2,5 kg</b> et tu repars en bas de fourchette. L'appli te le rappelle (💡) sous chaque exercice au lancement du raid.</p>
 
+      <div id="prog-tables"></div>
+      <div data-prog="hautbas">
       <p style="margin-top:8px"><b>Haut A — Poussée</b></p>
       <div class="tblwrap"><table>
         <tr><th>Exo</th><th>Sem 1</th><th>Sem 2-5</th><th>Sem 7-9</th><th>Sem 10-11</th></tr>
@@ -864,11 +943,12 @@ details.rcard[open] .chev{transform:rotate(90deg)}
       <p><b>Ce que ça coûte :</b> squat et militaire sont conservés — la facture est payée ailleurs : militaire 4 → 3 séries, rowing 4 → 3, crunch câble 3 → 2, soit 3 séries hebdo en moins au total. Épaules à 9, dos à 10, abdos à 8. Aucun muscle ne descend sous la fourchette efficace. En contrepartie, Haut A et Bas A tournent autour de 46 et 44 minutes de travail effectif : c'est plein, l'échauffement doit être fait et les repos tenus, sans traîner entre les séries.</p>
       <p><b>Ordre dans la séance :</b> l'haltéro d'abord, toujours. L'épaulé sert d'échauffement spécifique au squat (même chaîne, même position de départ) ; l'arraché précède le militaire sans le compromettre s'il reste à 5 × 2 sous-maximal. Si tu sens le militaire ou le squat nettement diminués sur 2-3 séances consécutives, c'est que la charge à l'haltéro est trop haute — baisse-la, ne coupe pas les séries lourdes.</p>
 
+      </div>
       <h4>5 · Deload (Sem 6 &amp; 12)</h4>
       <ul>
         <li>Mêmes exercices : c'est le volume et l'intensité qui baissent, pas la technique.</li>
         <li>−1 série par exercice (l'appli le fait automatiquement), charge −10 %, arrête 2-3 reps avant l'échec (RIR +2).</li>
-        <li>Objectif : arriver frais en Sem 7. Si tu te sens très frais dès la Sem 6, tu peux ne faire que 3 séances.</li>
+        <li>Objectif : arriver frais en Sem 7. Si tu te sens très frais dès la Sem 6, tu peux sauter une séance.</li>
       </ul>
 
       <h4>6 · Suivi</h4>
@@ -886,7 +966,7 @@ details.rcard[open] .chev{transform:rotate(90deg)}
   <details class="panel ref">
     <summary>Nutrition &amp; récupération</summary>
     <div class="rbody">
-      <p><b>Profil :</b> 1m75 · 79 kg · 33 ans · ex-haltérophile · boulot sédentaire 8 h/j · 4 séances/sem. <b>Objectif :</b> physique athlétique plein, abdos visibles. <b>Orientation :</b> prise de masse propre (lean bulk) — déjà sec, on construit du muscle en gardant les abdos.</p>
+      <p><b>Profil :</b> 1m75 · 79 kg · 33 ans · ex-haltérophile · boulot sédentaire 8 h/j · 3-4 séances/sem. <b>Objectif :</b> physique athlétique plein, abdos visibles. <b>Orientation :</b> prise de masse propre (lean bulk) — déjà sec, on construit du muscle en gardant les abdos.</p>
 
       <h4>1 · Calories &amp; macros (point de départ)</h4>
       <p>Maintenance estimée : ~2 400-2 700 kcal/j. <b>Cible lean bulk : ~2 750 kcal/jour.</b></p>
@@ -1049,7 +1129,7 @@ function todayStr(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMont
 function exo(name,target,rest,intensity,variant,zones,defSets,opts){
   return Object.assign({id:uid(),name,target,rest,intensity,variant,zones,defSets},opts||{});
 }
-function defaultSessions(){
+function defaultHautBas(){
   return [
     {id:uid(),key:'hautA',name:'Haut A — Poussée',loc:'salle',color:'#EF854B',
      note:'Arraché debout en ouverture (10 min max), puis le militaire lourd. Le prix de l\'haltéro : militaire à 3 séries au lieu de 4 et rowing à 3 — c\'est ce qui fait tenir la séance en 50 minutes.',
@@ -1092,8 +1172,159 @@ function defaultSessions(){
      ]},
   ];
 }
+/* ====== PROGRAMMES (v3.7) ======
+   Trois programmes, un seul actif (S.prog). Les séances d'un programme portent s.prog ;
+   les séances créées à la main (sans s.prog) restent visibles quel que soit le programme.
+   Changer de programme range les séances du programme courant dans S.progSets[prog]
+   (modifs conservées) et ressort celles du nouveau. XP, archives, records, pesées : intacts. */
+const PROGS={
+  maison:{label:'Maison',icon:'🏠',sub:"3 × 60' · corps entier · haltères réglables + élastiques · sans saut ni squat complet"},
+  salle:{label:'Salle — reprise',icon:'🏋',sub:"3 × 60' · corps entier · sans haltérophilie ni squat complet"},
+  hautbas:{label:'Haut/Bas ×2 (ancien)',icon:'📜',sub:"4 × 60' en salle · haltérophilie · squat barre — mis de côté"},
+};
+function curProg(){return (S&&PROGS[S.prog])?S.prog:'hautbas';}
+function tagProg(list,p){list.forEach(s=>{s.prog=p;});return list;}
+function defaultMaison(){
+  return tagProg([
+    {id:uid(),key:'mA',name:'Maison A — Poussée & quadriceps',loc:'bureau',color:'#EF854B',
+     note:'Jambes d\'abord tant que tu es frais. Fente bulgare : descends seulement jusqu\'où ta cheville le permet, sans douleur. Pompes : > 20 reps sur toutes les séries → passe à la variante plus dure.',
+     exos:[
+      exo('Fente bulgare haltères (pied arrière sur chaise)','3 × 8-15 / jambe','90"','RIR 1-2 · amplitude que ta cheville permet',null,{quadris:2,ischios:1},3),
+      exo('Pompes','4 × 8-20','90"','RIR 1-2 · > 20 reps → pieds surélevés, puis élastique dans le dos',null,{pecs:2,triceps:1,epaules:1},4),
+      exo('Rowing unilatéral haltère (appui chaise)','4 × 10-15 / bras','45"','RIR 1-2 · 16 kg · enchaîne bras gauche / bras droit, 45" après les deux',null,{dos:2,biceps:1},4),
+      exo('Développé militaire haltères','3 × 8-15','90"','RIR 1-2 · assis sur une chaise ou debout',null,{epaules:2,triceps:1},3),
+      exo('Superset : élévations latérales + face pull élastique','3 × 12-20 / 3 × 15-25','60"','RIR 0-1',null,{epaules:2,dos:1},3),
+      exo('Extension triceps au-dessus de la tête (haltère 16 kg)','3 × 10-15','60"','RIR 0-1',null,{triceps:2},3),
+      exo('Superset : mollets unilatéraux sur marche + crunch élastique','3 × 10-20 / 3 × 12-20','60"','RIR 0-1 · mollets : saute-les si le kiné les a travaillés le jour même',null,{mollets:2,abdos:2},3),
+     ]},
+    {id:uid(),key:'mB',name:'Maison B — Tirage & chaîne postérieure',loc:'bureau',color:'#7FC8A0',
+     note:'Le SDT roumain ne demande pas de flexion de cheville : c\'est ton exercice jambes lourd à la maison. Dos plat, bassin qui recule, main libre sur un mur pour l\'équilibre si besoin.',
+     exos:[
+      exo('SDT roumain unilatéral haltère','3 × 8-12 / jambe',"2'",'RIR 1-2 · dos plat, bassin qui recule',null,{ischios:2,dos:1},3),
+      exo('Tirage vertical élastique (ancré en hauteur)','4 × 10-15','90"','RIR 1-2 · à genoux, coudes vers les hanches',null,{dos:2,biceps:1},4),
+      exo('Développé au sol haltères (descente 3")','3 × 10-20','90"','RIR 1-2 · coudes qui touchent le sol, pause 1"',null,{pecs:2,triceps:1},3),
+      exo('Pont fessier haltère (épaules sur le canapé)','3 × 10-20','90"','RIR 1 · pause 2" en haut',null,{ischios:2},3),
+      exo('Leg curl élastique allongé (ou glissé serviette)','3 × 12-20','60"','RIR 0-1',null,{ischios:2},3),
+      exo('Superset : curl biceps + curl marteau','3 × 10-15 chaque','60"','RIR 0-1',null,{biceps:2},3),
+      exo('Dead bug (ou relevé de genoux au sol)','3 × 10-15 / côté','45"','contrôle · lombaires collées au sol',null,{abdos:2},3),
+     ]},
+    {id:uid(),key:'mC',name:'Maison C — Corps entier',loc:'bureau',color:'#8B7BFF',
+     note:'Squat espagnol : élastique solide derrière les genoux, ancré bas devant toi, tibias verticaux — c\'est ce qui le rend compatible avec ta cheville. Le reste en supersets pour tenir dans l\'heure.',
+     exos:[
+      exo('Squat espagnol (élastique derrière les genoux, tibias verticaux)','3 × 10-15','90"','RIR 1-2 · haltère 16 kg tenu contre la poitrine',null,{quadris:2},3),
+      exo('Développé militaire unilatéral (haltère 16 kg)','3 × 6-12 / bras','90"','RIR 1-2 · abdos serrés, pas de cambrure',null,{epaules:2,triceps:1},3),
+      exo('Rowing élastique assis (prise serrée)','3 × 12-20','60"','RIR 0-1 · pause 1" omoplates serrées',null,{dos:2,biceps:1},3),
+      exo('Écarté élastique debout (ancré dans le dos)','3 × 12-20','60"','RIR 0-1',null,{pecs:2},3),
+      exo('Leg extension élastique','3 × 15-25','60"','RIR 0-1 · pause 1" jambe tendue',null,{quadris:2},3),
+      exo('Superset : élévations latérales + oiseau élastique','3 × 12-20 / 3 × 15-25','60"','RIR 0-1',null,{epaules:2,dos:1},3),
+      exo('Superset : curl élastique + extension triceps élastique','3 × 12-20 chaque','60"','RIR 0-1',null,{biceps:2,triceps:2},3),
+     ]},
+  ],'maison');
+}
+function defaultSalle(){
+  return tagProg([
+    {id:uid(),key:'sA',name:'Salle A — Presse & poussée',loc:'salle',color:'#EF854B',
+     note:'Presse : place les pieds là où ta cheville est confortable en bas du mouvement. Pas de squat barre complet ni de saut tant que la mobilité de cheville ne le permet pas.',
+     exos:[
+      exo('Presse à cuisses','4 × 8-12',"2'",'RIR 1-2 · placement de pieds confortable pour la cheville',null,{quadris:2,ischios:1},4),
+      exo('Développé couché haltères','4 × 6-10',"2'",'RIR 1-2',null,{pecs:2,triceps:1},4),
+      exo('Tirage vertical prise large','4 × 8-12','90"','RIR 1-2',null,{dos:2,biceps:1},4),
+      exo('Leg curl assis','3 × 10-15','90"','RIR 0-1',null,{ischios:2},3),
+      exo('Superset : élévations latérales + face pull','3 × 12-20 / 3 × 15-20','60"','RIR 0-1',null,{epaules:2,dos:1},3),
+      exo('Superset : mollets debout + crunch câble','3 × 10-15 / 3 × 12-15','60"','RIR 0-1',null,{mollets:2,abdos:2},3),
+     ]},
+    {id:uid(),key:'sB',name:'Salle B — Chaîne postérieure & épaules',loc:'salle',color:'#7FC8A0',
+     note:'Le RDL est le lourd du jour : il ne demande pas de flexion de cheville. Rowing poitrine appuyée pour ménager le bas du dos après le RDL.',
+     exos:[
+      exo('Soulevé de terre roumain','3 × 6-10',"2'30",'RIR 1-2 · barre ou haltères',null,{ischios:2,dos:1},3),
+      exo('Développé militaire haltères assis','3 × 6-10',"2'",'RIR 1-2',null,{epaules:2,triceps:1},3),
+      exo('Rowing poitrine appuyée (machine ou haltères)','4 × 8-12','90"','RIR 1-2',null,{dos:2,biceps:1},4),
+      exo('Leg extension','3 × 10-15','90"','RIR 0-1',null,{quadris:2},3),
+      exo('Développé incliné haltères','3 × 8-12','90"','RIR 1-2',null,{pecs:2,epaules:1,triceps:1},3),
+      exo('Superset : curl incliné + extension triceps corde','3 × 10-15 chaque','60"','RIR 0-1',null,{biceps:2,triceps:2},3),
+     ]},
+    {id:uid(),key:'sC',name:'Salle C — Tirage & fessiers',loc:'salle',color:'#8B7BFF',
+     note:'Tractions : assistées (machine ou élastique) jusqu\'à 4 × 10 au poids du corps, puis lestées.',
+     exos:[
+      exo('Hip thrust (barre ou machine)','3 × 8-12',"2'",'RIR 1-2 · pause 1" en haut',null,{ischios:2},3),
+      exo('Tractions (assistées → poids du corps → lestées)','4 × 6-10',"2'",'RIR 1-2',null,{dos:2,biceps:1},4),
+      exo('Presse à cuisses unilatérale','3 × 10-15 / jambe','90"','RIR 1',null,{quadris:2},3),
+      exo('Pec deck ou écarté poulie','3 × 12-15','60"','RIR 0-1',null,{pecs:2},3),
+      exo('Leg curl allongé','3 × 10-15','60"','RIR 0-1',null,{ischios:2},3),
+      exo('Superset : élévations latérales + oiseau','3 × 12-20 / 3 × 15-20','60"','RIR 0-1',null,{epaules:2,dos:1},3),
+      exo('Superset : mollets assis + roulette abdos','3 × 12-20 / 3 × 8-12','60"','RIR 0-1 · roulette : contrôle',null,{mollets:2,abdos:2},3),
+     ]},
+  ],'salle');
+}
+function defaultSessions(p){
+  p=p||'maison';
+  if(p==='salle')return defaultSalle();
+  if(p==='hautbas')return tagProg(defaultHautBas(),'hautbas');
+  return defaultMaison();
+}
+/* toutes les séances connues, programmes rangés compris (couleurs du calendrier, etc.) */
+function allSessions(){
+  const out=(S.sessions||[]).slice();
+  Object.values(S.progSets||{}).forEach(l=>{(l||[]).forEach(s=>out.push(s));});
+  return out;
+}
+function progSessions(){const p=curProg();return (S.sessions||[]).filter(s=>s.prog===p);}
+/* objectif hebdo = nombre de séances du programme actif (4 si aucune) */
+function weekTarget(){return progSessions().length||4;}
+/* XP d'une semaine complète du programme actif : séries prévues × 10 XP (5 en technique) + 50 de bonus par séance */
+function xpWeek(){
+  const l=progSessions();
+  if(!l.length)return 950;
+  return l.reduce((a,s)=>a+50+s.exos.filter(e=>!e.variant||e.variant==='A').reduce((b,e)=>b+(e.defSets||3)*(exTech(e)?XP_TECH:XP_SET),0),0);
+}
+function switchProg(p){
+  if(!PROGS[p]||p===curProg())return;
+  if(S.active){toast('Termine ou abandonne le raid en cours avant de changer de programme.');return;}
+  const had=S.progSets&&S.progSets[p]&&S.progSets[p].length;
+  uiConfirm('Passer au programme « '+PROGS[p].label+' » ? Les séances du programme actuel sont rangées, avec tes modifications, et reviennent si tu y retournes. '
+    +(had?'Tu retrouves tes séances « '+PROGS[p].label+' » telles que tu les avais laissées. ':'')
+    +'Tes séances perso, XP, records, archives et pesées ne bougent pas. Un nouveau cycle de 12 semaines démarre aujourd\'hui (semaine 1 : calibrage).',()=>{
+    snap(JSON.stringify(S),'avant changement de programme');
+    const cur=curProg();
+    S.progSets=S.progSets||{};
+    const keep=S.sessions.filter(s=>!(s.prog&&PROGS[s.prog]));          // séances perso : restent
+    S.sessions.filter(s=>s.prog&&PROGS[s.prog]&&s.prog!==cur&&s.prog!==p)  // cas anormal : rangées avec leur programme
+      .forEach(s=>{(S.progSets[s.prog]=S.progSets[s.prog]||[]).push(s);});
+    const fromP=S.sessions.filter(s=>s.prog===p);
+    S.progSets[cur]=S.sessions.filter(s=>s.prog===cur);
+    const next=(had?S.progSets[p]:defaultSessions(p)).concat(fromP);
+    delete S.progSets[p];
+    S.sessions=next.concat(keep);
+    S.prog=p;S.progStart=todayStr();
+    save();render();sfx('quest');
+    toast('Programme actif : '+PROGS[p].label+' — semaine 1 / 12.');
+  });
+}
+function renderProgPick(){
+  const p=curProg();
+  document.body.setAttribute('data-p',p);
+  const el=document.getElementById('prog-pick');
+  if(el)el.innerHTML=Object.keys(PROGS).map(k=>{const o=PROGS[k],on=k===p;
+    return `<button class="progopt${on?' on':''}" onclick="switchProg('${k}')" ${on?'aria-pressed="true"':''}>
+      <span class="po-ico">${o.icon}</span><span class="po-t"><b>${esc(o.label)}</b>${on?' <span class="tag va">actif</span>':''}<br><span class="dim">${esc(o.sub)}</span></span></button>`;}).join('');
+  const sub=document.getElementById('sess-sub');
+  if(sub)sub.textContent='Programme actif : '+PROGS[p].label+' · '+PROGS[p].sub.replace(/ — mis de côté$/,'')+' — entièrement modifiable';
+  const tb=document.getElementById('prog-tables');
+  if(tb)tb.innerHTML=p==='hautbas'?'':progTablesHTML();
+}
+/* tableaux « progression par exercice » générés depuis PROG_TARGETS (une seule source) */
+function progTablesHTML(){
+  return progSessions().map(s=>{
+    const tab=PROG_TARGETS[s.key]||[];
+    const rows=s.exos.map(e=>{const nm=e.name.toLowerCase();const r=tab.find(x=>x.m.some(k=>nm.includes(k)));
+      if(!r)return '';
+      return `<tr><td>${esc(e.name.replace(/^Superset : /,'SS '))}</td><td>${esc(r.t.w1)}</td><td>${esc(r.t.acc)}</td><td>${esc(r.t.int)}</td><td>${esc(r.t.pic)}</td></tr>`;}).join('');
+    return `<p style="margin-top:8px"><b>${esc(s.name)}</b></p><div class="tblwrap"><table>
+      <tr><th>Exo</th><th>Sem 1</th><th>Sem 2-5</th><th>Sem 7-9</th><th>Sem 10-11</th></tr>${rows}</table></div>`;
+  }).join('');
+}
 function defaultState(){
-  return { sessions:defaultSessions(), archive:[], active:null, soundOn:true, lastLevel:null, progStart:null, bodyLog:[] };
+  return { sessions:defaultMaison(), prog:'maison', progVersion:7, archive:[], active:null, soundOn:true, lastLevel:null, progStart:null, bodyLog:[] };
 }
 /* ====== POIDS DE CORPS ====== */
 const BODY_DEFAULT=79;
@@ -1114,8 +1345,7 @@ const TECH_WORDS=['arraché','épaulé','jeté','snatch','clean'];
 function inferTech(name){const n=' '+String(name||'').toLowerCase()+' ';return TECH_WORDS.some(w=>n.includes(w));}
 function exTech(e){return (e&&typeof e.tech==='boolean')?e.tech:inferTech(e&&e.name);}
 function detailBW(d){return (d&&typeof d.bw==='boolean')?d.bw:inferBW(d&&d.name);}
-/* ====== SEMAINE LIBRE — objectif 4 raids, ordre au choix ====== */
-const WEEK_TARGET=4;
+/* ====== SEMAINE LIBRE — objectif = nombre de séances du programme actif (weekTarget), ordre au choix ====== */
 let _programUpdated=false;
 function migrateState(){
   delete S.rotWeek; delete S.viewAll; delete S.variant;
@@ -1123,7 +1353,7 @@ function migrateState(){
      Les séances bureau et l'ancien découpage Push/Pull sont remplacés.
      Archives, XP, records et pesées sont conservés tels quels. */
   if((S.progVersion||0)<3){
-    S.sessions=defaultSessions();
+    S.sessions=defaultSessions('hautbas');
     S.progVersion=3;
     S.progStart=todayStr();   // nouveau cycle de 12 semaines
     _programUpdated=true;
@@ -1134,7 +1364,7 @@ function migrateState(){
      Les trois séances salle concernées sont réalignées sur le programme de référence ;
      archives, XP, records, pesées, date de départ du cycle et séances persos sont conservés. */
   if((S.progVersion||0)<5){
-    const D=defaultSessions();
+    const D=defaultHautBas();
     ['hautA','basA','basB'].forEach(key=>{
       const cur=(S.sessions||[]).find(x=>x.key===key), def=D.find(x=>x.key===key);
       if(!cur||!def)return;
@@ -1151,6 +1381,23 @@ function migrateState(){
       if(d.bw===true&&BADW.some(w=>String(d.name||'').toLowerCase().includes(w))){d.bw=false;
         (d.sets||[]).forEach(st=>{h.volume=Math.max(0,(h.volume||0)-(h.bodyKg||BODY_DEFAULT)*(parseFloat(st.r)||0));});}}));
     S.progVersion=6;
+  }
+  /* v7 — programmes au choix. Le programme salle Haut/Bas ×2 (avec tes modifs) est rangé dans
+     S.progSets.hautbas ; le programme Maison devient actif, avec un nouveau cycle de 12 semaines.
+     Les séances perso (sans programme) restent visibles. Archives, XP, records, pesées : intacts. */
+  if((S.progVersion||0)<7){
+    if(!S.prog){
+      S.progSets=S.progSets||{};
+      const hb=[],perso=[];
+      (S.sessions||[]).forEach(s=>{(s.key&&['hautA','basA','hautB','basB'].includes(s.key)?hb:perso).push(s);});
+      tagProg(hb,'hautbas');
+      S.progSets.hautbas=hb;
+      S.sessions=defaultMaison().concat(perso);
+      S.prog='maison';
+      S.progStart=todayStr();
+      _programUpdated=7;
+    }
+    S.progVersion=7;
   }
 }
 /* Données embarquées : sauvegarde du 08/12/2026 (cf. en-tête v3.3) — utilisée uniquement si ce navigateur n'a encore aucune donnée */
@@ -1311,7 +1558,7 @@ function progBlock(w){
   if(w<=5)  return {n:'Accumulation', rir:'RIR 1-2 poly · RIR 0-1 iso', deload:false, tip:'Construis le volume : double progression, +reps chaque semaine.'};
   if(w===6) return {n:'Deload', rir:'RIR +2 · charge -10% · -1 série/exo', deload:true, tip:"Semaine de récup : pas d'échec, volume réduit. Arrive frais en sem. 7."};
   if(w<=9)  return {n:'Intensification', rir:'RIR 1 · fourchettes basses', deload:false, tip:'Charges lourdes, reps basses, repos réduits, myo-reps.'};
-  if(w<=11) return {n:'Pic / PR', rir:'RIR 0-1 · charges max', deload:false, tip:'Teste tes maxis : 5RM squat et militaire, rowing lourd, traction lest max.'};
+  if(w<=11) return {n:'Pic / PR', rir:'RIR 0-1 · charges max', deload:false, tip:({maison:'Teste tes maxis en reps : pompes, fente bulgare, rowing, à ta charge max — série au plus près de l\'échec, technique propre.',salle:'Teste tes maxis : 8RM presse, 5RM développé couché haltères et RDL, tractions.'})[curProg()]||'Teste tes maxis : 5RM squat et militaire, rowing lourd, traction lest max.'};
   return {n:'Deload + bilan', rir:'léger', deload:true, tip:'Récup + photos/mensurations. Clôture du cycle.'};
 }
 function progInfo(){
@@ -1345,7 +1592,7 @@ function syncProgUI(){
   if(info){ const p=progInfo(); info.textContent = p.week>12 ? ('Cycle terminé (sem. '+p.week+').') : ('Semaine '+p.week+' / 12 · bloc '+p.n+'.'); }
 }
 /* ====================== RENDER GLOBAL ====================== */
-function render(){renderDashboard();renderRPG();renderSnaps();renderBody();renderSessions();renderTrain();renderActivity();renderProgression();renderHistory();renderPR();syncProgUI();save();checkLevelUp();}
+function render(){renderProgPick();renderDashboard();renderRPG();renderSnaps();renderBody();renderSessions();renderTrain();renderActivity();renderProgression();renderHistory();renderPR();syncProgUI();save();checkLevelUp();}
 function rewardFor(level){
   if(S.rewards&&S.rewards[level])return S.rewards[level];
   const l=LEVELS.find(x=>x.level===level);return l?l.reward:'';
@@ -1407,12 +1654,12 @@ function renderDashboard(){
   const wxp=wk.reduce((a,h)=>a+h.xp,0), wsets=wk.reduce((a,h)=>a+h.sets,0), wvol=wk.reduce((a,h)=>a+h.volume,0);
   document.getElementById('d-week').innerHTML=`
     <div class="row" style="gap:24px;margin-bottom:10px">
-      <div class="kpi"><span class="dim">Raids</span> <b>${wk.length} / ${WEEK_TARGET}</b></div>
+      <div class="kpi"><span class="dim">Raids</span> <b>${wk.length} / ${weekTarget()}</b></div>
       <div class="kpi"><span class="dim">XP</span> <b>${fmt(wxp)}</b></div>
       <div class="kpi"><span class="dim">Séries</span> <b>${fmt(wsets)}</b></div>
       <div class="kpi"><span class="dim">Volume</span> <b style="font-size:20px">${fmt(Math.round(wvol))} kg</b></div>
     </div>
-    <div style="margin-bottom:8px"><span class="pill" style="color:var(--acc)">Objectif : ${WEEK_TARGET} raids / semaine · ordre libre</span></div>
+    <div style="margin-bottom:8px"><span class="pill" style="color:var(--acc)">Objectif : ${weekTarget()} raids / semaine · ordre libre</span></div>
     ${wk.length?wk.map(h=>`<span class="pill">${esc(h.name)} · ${h.date.slice(5)}</span>`).join(''):'<span class="dim">Aucun raid cette semaine. Le donjon t\'attend.</span>'}`;
 
   // dernier raid
@@ -1766,7 +2013,9 @@ function sessCard(s){
 function renderSessions(){
   const pI=progInfo(), pk=phaseKey(pI.week);
   document.getElementById('var-note').innerHTML=
-    `<b>Haut / Bas ×2 — 4 raids par semaine.</b> Alterne Haut et Bas (type : Lun Haut A · Mar Bas A · Jeu Haut B · Ven Bas B). Garde-fou : 48 h minimum entre Bas A (squat lourd) et Bas B (RDL lourd).`
+    (({maison:`<b>Maison — 3 raids par semaine, corps entier.</b> Type : Lun A · Mer B · Ven C. Jour de kiné avec jambes : séries jambes à RIR 2-3, mollets sautés.`,
+       salle:`<b>Salle (reprise) — 3 raids par semaine, corps entier.</b> Type : Lun A · Mer B · Ven C. Pas d'haltérophilie, pas de squat complet, pas de saut.`})[curProg()]
+     ||`<b>Haut / Bas ×2 — 4 raids par semaine.</b> Alterne Haut et Bas (type : Lun Haut A · Mar Bas A · Jeu Haut B · Ven Bas B). Garde-fou : 48 h minimum entre Bas A (squat lourd) et Bas B (RDL lourd).`)
     +(pk?`<br><b style="color:${pI.deload?'var(--warn)':'var(--acc)'}">Bloc en cours — sem. ${pI.week}/12 · ${esc(pI.n)}</b> : ${esc(pI.tip)} Les cibles 📅 ci-dessous remplacent les cibles génériques pour cette semaine.`:'');
   S.folds=S.folds||{};
   _foldKeys=allFolders();
@@ -1776,7 +2025,8 @@ function renderSessions(){
     const open=S.folds[f]!==true;               // true = dossier replié
     const nExo=list.reduce((a,x)=>a+x.exos.length,0);
     const locs=new Set(list.map(x=>x.loc));
-    const icon=((S.folderIcons||{})[f])||(locs.size===1?(locs.has('salle')?'🏋':'🏢'):'📁');
+    const progs=new Set(list.map(x=>x.prog||''));
+    const icon=((S.folderIcons||{})[f])||(progs.size===1&&PROGS[[...progs][0]]?PROGS[[...progs][0]].icon:(locs.size===1?(locs.has('salle')?'🏋':'🏠'):'📁'));
     const head=`<div class="folder ${open?'open':''}" onclick="toggleFold(${i})">
         <span class="chev">▶</span><span class="fico">${icon}</span>
         <span style="flex:1"><span class="fname">${esc(f)}</span><br>
@@ -1937,6 +2187,12 @@ const WARMUPS={
   basA:{dur:'7-9 min',items:['Cardio léger 3 min (vélo ou marche inclinée)','Mobilité hanches + chevilles : fentes dynamiques ×8/jambe, squats au poids du corps ×10, dorsiflexion cheville ×10/côté','Montée en charge squat : barre à vide ×10 · ~50 % ×8 · ~70 % ×5 · ~85 % ×3 · ~92 % ×1']},
   hautB:{dur:'6-8 min',items:['Cardio léger 2-3 min','Activation scapulaire : scapula pulls ×10 + suspension active 2 × 15 s','Montée en charge tractions : 1 série au poids du corps ×5 · 1 série à ~50 % du lest ×3 avant la première série lestée']},
   basB:{dur:'6-8 min',items:['Cardio léger 3 min','Mobilité hanches : good morning au poids du corps ×15, hip hinge au bâton ×10 (contact nuque-dos-sacrum)','Montée en charge RDL : barre à vide ×10 · ~50 % ×8 · ~75 % ×5']},
+  mA:{dur:'6-8 min',items:['Cardio léger 3 min sans impact (marche rapide, montées de genoux sans sauter)','Mobilité : genou vers le mur pour la cheville ×10/côté (sans douleur), rotations externes élastique ×15/bras','Approche : fente bulgare sans charge ×8/jambe + pompes mains surélevées ×8']},
+  mB:{dur:'6-8 min',items:['Cardio léger 3 min sans impact','Mobilité hanches : good morning au poids du corps ×15, pont fessier ×15','Approche : SDT roumain unilatéral sans charge ×8/jambe + tirage élastique léger ×15']},
+  mC:{dur:'6-8 min',items:['Cardio léger 3 min sans impact','Mobilité : genou vers le mur ×10/côté, rotations d\'épaules élastique ×15','Approche : squat espagnol sans charge ×10 + militaire léger ×8/bras']},
+  sA:{dur:'6-8 min',items:['Cardio léger 3-5 min (vélo ou marche inclinée)','Mobilité : genou vers le mur ×10/côté, pont fessier ×15','Montée en charge presse : ~50 % ×10 · ~75 % ×5 · ~90 % ×2 (pas comptées comme séries de travail)']},
+  sB:{dur:'6-8 min',items:['Cardio léger 3-5 min','Hip hinge au bâton ×10, rotations externes élastique ×15/bras','Montée en charge RDL : ~50 % ×8 · ~75 % ×5']},
+  sC:{dur:'6-8 min',items:['Cardio léger 3-5 min','Activation scapulaire : scapula pulls ×10, suspension 2 × 15 s','Montée en charge hip thrust : ~50 % ×10 · ~75 % ×5 · tractions : 1 série facile ×5']},
   _salle:{dur:'6-8 min',items:['Cardio léger 3 min','Mobilité ciblée sur les articulations de la séance','2-3 séries d\'approche progressives (~50 % → ~85 %) sur le premier exercice lourd']},
 };
 function buildWarmup(sess){
@@ -1982,13 +2238,67 @@ function progHint(e,loc,lpKnown){
   if(allHit){
     if(bw)return {ok:true,txt:`toutes tes séries au plafond (${top}) la dernière fois → ajoute du lest ou vise plus de reps`};
     if(loc==='salle')return {ok:true,txt:`fourchette haute atteinte partout (${top}) → tente +2,5 kg, puis repars en bas de fourchette`};
-    return {ok:true,txt:`fourchette haute atteinte (${top}) → ajoute des reps ou durcis (tempo, repos −15", élastique +)`};
+    return {ok:true,txt:`fourchette haute atteinte (${top}) → haltère +1 cran si possible, sinon durcis : descente en 3", pause, élastique en plus ou variante plus dure`};
   }
   const best=Math.max(...reps);
   return {ok:false,txt:`vise le haut de la fourchette (${top}) au RIR cible avant d'augmenter — meilleure série la dernière fois : ${best} reps`};
 }
 function phaseKey(w){ if(w<1||w>12)return null; if(w===1)return 'w1'; if(w<=5)return 'acc'; if(w===6)return 'deload'; if(w<=9)return 'int'; if(w<=11)return 'pic'; return 'deload'; }
 const PROG_TARGETS={
+ /* — programme Maison (v3.7) — */
+ mA:[
+  {m:['fente bulgare'],t:{w1:'3×12 RIR 2-3 · charge légère',acc:'3×8-15 RIR 1-2 · haltères +1 cran quand 3×15',int:'3×8-12 · 2×12 kg + descente 3"',pic:'3 × max reps à ta charge max (RIR 0-1)'}},
+  {m:['pompes'],t:{w1:'4×10 RIR 3',acc:'4×8-20 RIR 1-2 · variante plus dure quand 4×20',int:'4×6-12 · variante dure (pieds surélevés / élastique)',pic:'1 série max, puis 3 séries à RIR 2'}},
+  {m:['rowing unilatéral'],t:{w1:'4×12 RIR 2-3',acc:'4×10-15 RIR 1-2 · pause 1" en haut quand 4×15',int:'4×8-12 · descente 3"',pic:'4 × max reps (RIR 0-1)'}},
+  {m:['militaire'],t:{w1:'3×12 RIR 2-3',acc:'3×8-15 RIR 1-2 · +1 cran quand 3×15',int:'3×8-12 · descente 3", pause 1" en bas',pic:'3 × max reps (RIR 0-1)'}},
+  {m:['élévations latérales','face pull'],t:{w1:'3×15 / 3×20',acc:'3×12-20 / 3×15-25 RIR 0-1',int:'idem · repos −15"',pic:'dernière série en drop-set'}},
+  {m:['extension triceps'],t:{w1:'3×12',acc:'3×10-15 RIR 0-1',int:'+ myo-reps',pic:'idem'}},
+  {m:['mollets','crunch'],t:{w1:'3×15 / 3×15',acc:'3×10-20 / 3×12-20 RIR 0-1',int:'mollets : pause 2" en bas',pic:'idem'}},
+ ],
+ mB:[
+  {m:['roumain'],t:{w1:'3×10 RIR 2-3',acc:'3×8-12 RIR 1-2 · 16 kg, puis 2×12 kg',int:'3×8-12 · descente 3"',pic:'3 × max reps à ta charge max'}},
+  {m:['tirage vertical'],t:{w1:'4×12 RIR 2-3',acc:'4×10-15 RIR 1-2 · élastique plus dur quand 4×15',int:'4×8-12 · pause 1" en bas',pic:'4 × max reps'}},
+  {m:['développé au sol'],t:{w1:'3×12 RIR 2-3',acc:'3×10-20 RIR 1-2 · descente 3"',int:'3×10-15 · pause 1" coudes au sol',pic:'3 × max reps'}},
+  {m:['pont fessier','hip thrust'],t:{w1:'3×15',acc:'3×10-20 RIR 1 · + élastique quand 3×20',int:'unilatéral 3×8-15 / jambe',pic:'idem'}},
+  {m:['leg curl'],t:{w1:'3×15',acc:'3×12-20 RIR 0-1',int:'retour en 3"',pic:'idem'}},
+  {m:['curl'],t:{w1:'3×12',acc:'3×10-15 RIR 0-1',int:'+ myo-reps',pic:'idem'}},
+  {m:['dead bug','relevé'],t:{w1:'3×10',acc:'3×10-15 contrôle',int:'bras et jambes plus loin',pic:'idem'}},
+ ],
+ mC:[
+  {m:['squat espagnol'],t:{w1:'3×12 RIR 2-3',acc:'3×10-15 RIR 1-2 · +charge / élastique',int:'3×10-12 · pause 2" en bas',pic:'3 × max reps'}},
+  {m:['militaire unilatéral'],t:{w1:'3×10 RIR 2-3',acc:'3×6-12 RIR 1-2',int:'3×6-10 · descente 3"',pic:'3 × max reps'}},
+  {m:['rowing élastique'],t:{w1:'3×15',acc:'3×12-20 RIR 0-1',int:'élastique plus dur',pic:'idem'}},
+  {m:['écarté'],t:{w1:'3×15',acc:'3×12-20 RIR 0-1',int:'élastique plus dur',pic:'idem'}},
+  {m:['leg extension'],t:{w1:'3×20',acc:'3×15-25 RIR 0-1',int:'pause 2" jambe tendue',pic:'idem'}},
+  {m:['élévations latérales','oiseau'],t:{w1:'3×15 / 3×20',acc:'3×12-20 / 3×15-25 RIR 0-1',int:'idem · repos −15"',pic:'dernière série en drop-set'}},
+  {m:['curl élastique','extension triceps'],t:{w1:'3×15',acc:'3×12-20 RIR 0-1',int:'+ myo-reps',pic:'idem'}},
+ ],
+ /* — programme Salle, reprise (v3.7) — */
+ sA:[
+  {m:['presse'],t:{w1:'4×12 RIR 2-3',acc:'4×8-12 RIR 1-2 · +charge si 4×12',int:'4×6-10 lourd',pic:'4×6-8 · test 8RM'}},
+  {m:['couché haltères'],t:{w1:'4×10 RIR 2-3',acc:'4×6-10 RIR 1-2 · +charge si 4×10',int:'4×5-8 lourd',pic:'4×5-6'}},
+  {m:['tirage vertical'],t:{w1:'4×12 RIR 2-3',acc:'4×8-12 RIR 1-2 · +charge',int:'4×6-10',pic:'4×6-8'}},
+  {m:['leg curl'],t:{w1:'3×15',acc:'3×10-15 RIR 0-1 · +charge',int:'idem · repos −15"',pic:'idem'}},
+  {m:['élévations latérales','face pull'],t:{w1:'3×15 / 3×20',acc:'3×12-20 RIR 0-1',int:'idem · repos −15"',pic:'dernière série en drop-set'}},
+  {m:['mollets','crunch'],t:{w1:'3×15',acc:'3×10-15 RIR 0-1 · +charge',int:'mollets : pause 2" en bas',pic:'idem'}},
+ ],
+ sB:[
+  {m:['roumain'],t:{w1:'3×10 RIR 2-3',acc:'3×6-10 RIR 1-2 · +2,5 kg si 3×10',int:'3×5-8 lourd',pic:'3×5-6'}},
+  {m:['militaire'],t:{w1:'3×10 RIR 2-3',acc:'3×6-10 RIR 1-2 · +charge',int:'3×5-8',pic:'3×5-6'}},
+  {m:['rowing'],t:{w1:'4×12 RIR 2-3',acc:'4×8-12 RIR 1-2 · +charge',int:'4×6-10',pic:'4×6-8'}},
+  {m:['leg extension'],t:{w1:'3×15',acc:'3×10-15 RIR 0-1',int:'pause 2" jambe tendue',pic:'idem'}},
+  {m:['incliné haltères'],t:{w1:'3×12 RIR 2',acc:'3×8-12 RIR 1-2 · +charge',int:'3×6-10',pic:'3×6-8'}},
+  {m:['curl incliné','triceps corde'],t:{w1:'3×12',acc:'3×10-15 RIR 0-1',int:'+ myo-reps',pic:'idem'}},
+ ],
+ sC:[
+  {m:['hip thrust'],t:{w1:'3×12 RIR 2-3',acc:'3×8-12 RIR 1-2 · +charge',int:'3×6-10 lourd',pic:'3×6-8'}},
+  {m:['tractions'],t:{w1:'4×8 assistées ou poids du corps',acc:'4×6-10 · moins d\'assistance, puis lest',int:'4×5-8',pic:'4×4-6 · test'}},
+  {m:['presse à cuisses unilatérale','unilatérale'],t:{w1:'3×12',acc:'3×10-15 RIR 1',int:'3×8-12',pic:'idem'}},
+  {m:['pec deck','écarté'],t:{w1:'3×15',acc:'3×12-15 RIR 0-1',int:'idem · repos −15"',pic:'dernière série en drop-set'}},
+  {m:['leg curl'],t:{w1:'3×15',acc:'3×10-15 RIR 0-1 · +charge',int:'idem · repos −15"',pic:'idem'}},
+  {m:['élévations latérales','oiseau'],t:{w1:'3×15 / 3×20',acc:'3×12-20 RIR 0-1',int:'idem · repos −15"',pic:'dernière série en drop-set'}},
+  {m:['mollets','roulette'],t:{w1:'3×15 / 3×8',acc:'3×12-20 / 3×8-12',int:'mollets : pause 2" en bas',pic:'idem'}},
+ ],
  hautA:[
   {m:['arraché','snatch'],t:{w1:'barre à vide → positions, 5×3 léger',acc:'5×2 à 60-72 % · stop 1re rep ratée',int:'5×2 à 72-82 %',pic:'singles ≤85 % · pas de max à froid'}},
   {m:['militaire'],t:{w1:'3×8 RIR 2-3',acc:'3×5-8 RIR 1-2 · +2,5 kg si 3×8 propre',int:'3×4-6 RIR 1',pic:'3×3-5 · test 5RM'}},
@@ -2356,7 +2666,7 @@ function dismissRestAlarm(){
 }
 
 /* ====================== PROGRESSION ====================== */
-/* Fenêtres de temps dérivées de LEVELS + etaFor (≈ 950 XP/sem.) : une seule source, plus de chiffres contradictoires. */
+/* Fenêtres de temps dérivées de LEVELS + etaFor (xpWeek() du programme actif) : une seule source, plus de chiffres contradictoires. */
 function rankSpan(r){
   const ls=LEVELS.filter(l=>l.rank===r),a=ls[0],b=ls[ls.length-1],nx=LEVELS[LEVELS.indexOf(b)+1];
   const lv=a.level===b.level?'niveau '+a.level:'niveaux '+a.level+' à '+b.level;
@@ -2366,12 +2676,14 @@ function rankSpan(r){
 const RANK_INFO=['S','A','B','C','D','E'].map(r=>({r,c:RANK_COLORS[r],get d(){return RANK_TITLES[r]+' — '+rankSpan(r);}}));
 function etaFor(xpMin){
   if(xpMin<=0)return 'départ';
-  const w=xpMin/950;   // ~950 XP/semaine avec les 4 séances salle (17-20 séries/séance)
+  const w=xpMin/xpWeek();   // XP d'une semaine complète du programme actif (≈ 950 avec l'ancien Haut/Bas, ≈ 810 en Maison)
   if(w<9)return 'sem. '+Math.max(1,Math.round(w));
   return 'mois '+Math.round(w/4.33);
 }
 function renderProgression(){
   const xp=totalXP(),lv=levelFromXP(xp);
+  const xc=document.getElementById('xp-cal');
+  if(xc)xc.textContent='Calibrage : programme actif « '+PROGS[curProg()].label+' » ≈ '+fmt(xpWeek())+' XP par semaine si tu fais toutes ses séances (séries prévues × 10 XP + 50 XP de bonus par séance). Les délais ci-dessous en découlent.';
   const el=document.getElementById('ranks-legend');
   if(el)el.innerHTML=RANK_INFO.map(o=>{const isCur=o.r===lv.rank;
     return `<div class="rankcard ${o.r==='S'?'s':''} ${isCur?'cur':''}" style="--c:${o.c}${isCur?';box-shadow:0 0 16px '+o.c+'66':''}">
@@ -2879,7 +3191,7 @@ function usePrev(ei,si,w,r){
 
 /* --- dossiers de séances : champ libre « folder », repli mémorisé --- */
 let _foldKeys=[];
-function defFolder(s){return (s&&s.loc==='bureau')?'Bureau / élastiques':'Salle de sport';}
+function defFolder(s){if(s&&s.prog&&PROGS[s.prog])return 'Programme '+PROGS[s.prog].label;return (s&&s.loc==='bureau')?'Maison / élastiques':'Salle de sport';}
 function folderOf(s){return (s&&s.folder&&s.folder.trim())?s.folder.trim():defFolder(s);}
 function allFolders(){
   const out=[];
@@ -2998,7 +3310,7 @@ function renderActivity(){
     if(ds===today)cls.push('today');
     if(ds===_calSel)cls.push('sel');
     const dots=list.slice(0,3).map(h=>{
-      const ss=S.sessions.find(x=>x.name===h.name);
+      const ss=allSessions().find(x=>x.name===h.name);
       return '<i class="caldot"'+(ss&&ss.color?' style="background:'+esc(ss.color)+'"':'')+'></i>';
     }).join('');
     html+='<div class="'+cls.join(' ')+'" onclick="calPick(\''+ds+'\')">'+d+(dots?'<span class="caldots">'+dots+'</span>':'')+'</div>';
@@ -3014,7 +3326,7 @@ function renderActivity(){
   const movol=mo.reduce((a,h)=>a+(h.volume||0),0);
   const prs=prEvents().filter(x=>daysAgo(x.date)<=30).length;
   document.getElementById('cal-stats').innerHTML=
-    '<div class="statcard"><b>'+wkN+' / '+WEEK_TARGET+'</b><span>Cette semaine</span></div>'+
+    '<div class="statcard"><b>'+wkN+' / '+weekTarget()+'</b><span>Cette semaine</span></div>'+
     '<div class="statcard"><b>'+mo.length+'</b><span>Raids du mois</span></div>'+
     '<div class="statcard"><b style="color:var(--acc)">'+prs+'</b><span>PR · 30 jours</span></div>'+
     '<div class="statcard"><b>'+streakWeeks()+'</b><span>Semaines d\'affilée</span></div>'+
@@ -3073,7 +3385,7 @@ function rpgStats(){
   return [
     {n:'Force',v:force,max:200,show:force+' %',src:'moyenne des 3 meilleurs e1RM (hors poids de corps/technique) ÷ poids de corps '+body+' kg'},
     {n:'Endurance',v:vol,max:60000,show:(vol/1000).toFixed(1).replace('.',',')+' t',src:'volume soulevé sur 28 jours (objectif visuel : 60 t)'},
-    {n:'Discipline',v:n56,max:8*WEEK_TARGET,show:n56+' / '+(8*WEEK_TARGET),src:'raids de 3 séries et + sur 8 semaines, objectif '+WEEK_TARGET+'/sem.'},
+    {n:'Discipline',v:n56,max:8*weekTarget(),show:n56+' / '+(8*weekTarget()),src:'raids de 3 séries et + sur 8 semaines, objectif '+weekTarget()+'/sem.'},
     {n:'Technique',v:tech,max:100,show:tech+' séries',src:'séries validées sur arraché / épaulé / jeté (cumul)'},
     {n:'Progression',v:prs,max:10,show:prs+' PR',src:'records battus sur 30 jours'}
   ];
@@ -3087,7 +3399,7 @@ function renderRPG(){
 }
 
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTimeout(()=>b.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'}),0);});
-document.querySelectorAll('#screen-guide .panel').forEach(p=>{const h=p.querySelector(':scope>h3');if(!h)return;p.classList.add('collapsed');h.onclick=()=>p.classList.toggle('collapsed');});
+document.querySelectorAll('#screen-guide .panel').forEach(p=>{const h=p.querySelector(':scope>h3');if(!h||p.id==='prog-panel')return;p.classList.add('collapsed');h.onclick=()=>p.classList.toggle('collapsed');});
 /* ====================== INIT ====================== */
 /* Toujours rouvrir en haut de l'onglet Statut (empêche la restauration
    de la position de scroll par le lecteur / WebView, ex. Documents Readdle) */
@@ -3105,6 +3417,7 @@ if(S.lastLevel===undefined||S.lastLevel===null)S.lastLevel=levelFromXP(totalXP()
 render();
 forceTop();
 if(_loadIssue)toast(_loadIssue);
+else if(_programUpdated===7)toast('Nouveau programme actif : Maison — 3 séances corps entier. L\'ancien Haut/Bas est rangé dans Système → Programme actif. XP, records et historique conservés.');
 else if(_programUpdated)toast('Programme mis à jour : haltérophilie en ouverture de Haut A et Bas A, squat et militaire conservés. XP, records et historique conservés.');
 else if(S.active)toast('Raid en cours — retrouve-le dans l\'onglet Donjon.');
 
