@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SYSTÈME — Entraînement</title>
+<!-- v3.7.1 : fenêtres « Modifier exercice » et « Modifier séance » compactes (note coach affichée en entier), sans défilement sur iPhone -->
 <!-- v3.7 : programmes au choix (Système → Programme actif) : Maison 3 × 60' corps entier (haltères réglables + élastiques, sans saut ni squat complet), Salle reprise 3 × 60' (sans haltérophilie), ancien Haut/Bas ×2 mis de côté ; textes, cibles par bloc, échauffements, objectif hebdo et XP/semaine suivent le programme actif (migration progVersion 7) -->
 <!-- v3.6 : thème inspiré du Dashboard (fond ardoise #111827/#1F2937, accent or par défaut) + Réglages ⚙ : 13 couleurs d'accent du Dashboard, couleur libre, fond Ardoise ou Braise ; texte sur l'accent noir ou blanc selon le contraste -->
 <!-- v3.5 : suivi du poids — bandeau « Pesée du jour » (±0,1, rattrapage par date), tendance lissée 10 % (Hacker's Diet), vitesse sur 21 j, verdict relié à la règle nutrition, objectif réglable en %/sem (masse / recompo / sèche), tour de taille hebdo, poids de référence des exos au PdC = tendance -->
@@ -257,10 +258,38 @@ tr.curlevel{background:linear-gradient(90deg,rgba(var(--acc-rgb),.14),rgba(var(-
 @keyframes modalin{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
 .modal::before,.modal::after{content:'';position:absolute;width:18px;height:18px}
 .modal::before{top:-1px;left:-1px;border-top:2px solid var(--acc);border-left:2px solid var(--acc)}
-.modal::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--acc);border-right:2px solid var(--acc)}
+.modal::after{bottom:0;right:0;border-bottom:2px solid var(--acc);border-right:2px solid var(--acc)}  /* 0 et non -1px : -1px rendait toutes les fenêtres défilables d'1 px (rebond sur iPhone) */
 .modal h2{font-family:var(--fhead);letter-spacing:2px;text-transform:uppercase;color:var(--acc);text-shadow:0 0 10px rgba(var(--acc-rgb),.5)}
 .zonegrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 
+/* fenêtre « Modifier exercice » : tout tient sur un écran d'iPhone (v3.7.1) */
+.modal.exm-on{padding:16px 16px 14px;max-height:94vh;max-height:94dvh}
+.modal.exm-on .exm-h{font-size:14px;margin:0 0 10px}
+.exm{display:grid;gap:8px}
+.exm label.fld{gap:3px;font-size:11.5px}
+.modal.exm-on input:not([type=checkbox]),.modal.exm-on select{height:40px;padding:6px 10px!important;font-size:16px;min-width:0;width:100%}
+.exm-r3{display:grid;grid-template-columns:1fr 58px 76px;gap:8px}
+.exm-r2{display:grid;grid-template-columns:1fr 104px;gap:8px}
+.exm-r2.one{grid-template-columns:1fr}
+.exm-prev{font-size:11px;color:var(--dim);margin-top:-4px;text-align:right}
+.exm-bw{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--mut);cursor:pointer;line-height:1.3}
+.exm-bw input{width:20px;height:20px;flex:0 0 auto;margin:0}
+.exm-zt{font-size:11.5px;color:var(--dim);margin-top:2px}
+.exm-z{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px}
+.exm-z label{display:flex;flex-direction:column;gap:2px;font-size:11px;letter-spacing:.3px;white-space:nowrap;overflow:hidden}
+.modal.exm-on .exm-z input{height:36px;text-align:center;padding:4px!important}
+.exm-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
+.exm-r2.col{grid-template-columns:1fr 64px}
+/* historique des mesures : la fenêtre garde la hauteur de l'écran, seules les deux listes défilent */
+.modal.bdm-on{display:flex;flex-direction:column;overflow:hidden}
+.modal.bdm-on>*{flex:none}
+.bdm-intro{font-size:12.5px;line-height:1.45;margin:0 0 8px}
+.bdm-t{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--dim)}
+.modal.bdm-on>.bdm-list{display:grid;gap:8px;align-content:start;flex:0 1 auto;min-height:56px;overflow:auto;margin:6px 0;padding-right:4px}
+.modal.bdm-on>#wl-rows{flex-shrink:0;max-height:140px}
+.modal.exm-on input[type=color]{padding:4px!important;cursor:pointer}
+.modal.exm-on textarea{font-size:16px;line-height:1.4;padding:8px 10px!important;resize:none;width:100%;min-height:64px;overflow:auto}
+@media (max-width:600px){.modal-bg:has(.exm-on){padding:10px}}
 /* ====== LEVEL UP ====== */
 .lvlup{position:fixed;inset:0;z-index:200;display:none;place-items:center;background:rgba(1,3,9,.92);overflow:hidden}
 .lvlup.show{display:grid}
@@ -1877,16 +1906,16 @@ function openBodyModal(){
   _bodyDraft=JSON.parse(JSON.stringify(S.bodyLog||[]));
   _waistDraft=JSON.parse(JSON.stringify(S.waistLog||[]));
   const m=document.getElementById('modal');
-  m.innerHTML=`<h2 style="font-size:15px">Historique des mesures</h2>
-    <p class="muted" style="font-size:13px;line-height:1.55">Corrige une valeur ou une date, supprime une mesure erronée, ou rattrape un oubli.
-      <span class="dim">Rien n'est enregistré tant que tu n'as pas cliqué « Enregistrer » — « Annuler » remet tout comme avant.</span></p>
-    <div class="dim" style="font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-top:10px">Pesées (kg)</div>
-    <div id="bl-rows" style="display:grid;gap:8px;max-height:32vh;overflow:auto;margin:8px 0;padding-right:4px"></div>
+  m.classList.add('exm-on','bdm-on');
+  m.innerHTML=`<h2 class="exm-h">Historique des mesures</h2>
+    <p class="muted bdm-intro">Corrige, supprime ou rattrape une mesure. Rien n'est enregistré avant « Enregistrer ».</p>
+    <div class="bdm-t">Pesées (kg)</div>
+    <div id="bl-rows" class="bdm-list"></div>
     <button class="btn ghost sm" id="bl-add">+ Ajouter une pesée</button>
-    <div class="dim" style="font-size:11px;letter-spacing:2px;text-transform:uppercase;margin-top:16px">Tour de taille (cm)</div>
-    <div id="wl-rows" style="display:grid;gap:8px;max-height:22vh;overflow:auto;margin:8px 0;padding-right:4px"></div>
+    <div class="bdm-t" style="margin-top:12px">Tour de taille (cm)</div>
+    <div id="wl-rows" class="bdm-list"></div>
     <button class="btn ghost sm" id="wl-add">+ Ajouter une mesure</button>
-    <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <div class="exm-btns" style="flex:none">
       <button class="btn ghost sm" id="bl-cancel">Annuler</button>
       <button class="btn go sm" id="bl-save">Enregistrer</button>
     </div>`;
@@ -2068,23 +2097,30 @@ function delExo(sid,eid){
 function openSessionModal(id){
   const s=id?S.sessions.find(x=>x.id===id):null;
   const m=document.getElementById('modal');
-  m.innerHTML=`<h2 style="font-size:15px">${s?'Modifier':'Nouvelle'} séance</h2>
-    <div class="grid" style="gap:12px">
+  m.classList.add('exm-on');
+  m.innerHTML=`<h2 class="exm-h">${s?'Modifier':'Nouvelle'} séance</h2>
+    <div class="exm">
       <label class="fld">Nom<input id="se-name" value="${s?esc(s.name):''}" placeholder="Ex: Salle 4 — Bras"></label>
-      <label class="fld">Lieu<select id="se-loc">
-        <option value="salle" ${!s||s.loc!=='bureau'?'selected':''}>Salle de sport</option>
-        <option value="bureau" ${s&&s.loc==='bureau'?'selected':''}>Maison / extérieur</option>
-      </select></label>
+      <div class="exm-r2 col">
+        <label class="fld">Lieu<select id="se-loc">
+          <option value="salle" ${!s||s.loc!=='bureau'?'selected':''}>Salle de sport</option>
+          <option value="bureau" ${s&&s.loc==='bureau'?'selected':''}>Maison / extérieur</option>
+        </select></label>
+        <label class="fld">Couleur<input id="se-color" type="color" value="${s&&s.color?s.color:'#8FA7FF'}"></label>
+      </div>
       <label class="fld">Dossier<select id="se-fsel" onchange="document.getElementById('se-folder').style.display=this.value==='__new'?'':'none'">${(()=>{const cur=s?folderOf(s):defFolder({loc:'salle'});const fl=allFolders();if(!fl.includes(cur))fl.unshift(cur);return fl.map(f=>`<option value="${esc(f)}"${f===cur?' selected':''}>${esc(f)}</option>`).join('');})()}<option value="__new">➕ Nouveau dossier…</option></select>
-        <input id="se-folder" style="display:none;margin-top:8px" placeholder="Nom du nouveau dossier"></label>
-      <label class="fld">Couleur<input id="se-color" type="color" value="${s&&s.color?s.color:'#8FA7FF'}" style="height:38px;padding:3px"></label>
-      <label class="fld">Note coach<textarea id="se-note" rows="2">${s?esc(s.note||''):''}</textarea></label>
+        <input id="se-folder" style="display:none;margin-top:6px" placeholder="Nom du nouveau dossier"></label>
+      <label class="fld">Note coach<textarea id="se-note" rows="3">${s?esc(s.note||''):''}</textarea></label>
     </div>
-    <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <div class="exm-btns">
       <button class="btn ghost sm" id="se-cancel">Annuler</button>
       <button class="btn sm" id="se-save">Enregistrer</button>
     </div>`;
   document.getElementById('modal-bg').classList.add('show');
+  /* la note s'affiche en entier : la case prend la hauteur de son texte (plafond 40 % de l'écran) */
+  const _ta=document.getElementById('se-note');
+  const _fit=()=>{_ta.style.height='auto';_ta.style.height=Math.min(_ta.scrollHeight+2,Math.round(window.innerHeight*.4))+'px';};
+  _ta.addEventListener('input',_fit);_fit();
   document.getElementById('se-cancel').onclick=closeModal;
   document.getElementById('se-save').onclick=()=>{
     const name=document.getElementById('se-name').value.trim()||'Séance';
@@ -2104,35 +2140,38 @@ function openExoModal(sid,eid,toActive){
   const e=toActive?null:(s&&eid?s.exos.find(x=>x.id===eid):null);
   const z=e?(e.zones||{}):{};
   const m=document.getElementById('modal');
-  m.innerHTML=`<h2 style="font-size:15px">${e?'Modifier':'Nouvel'} exercice${toActive?' (raid en cours)':''}</h2>
-    <div class="grid" style="gap:12px">
+  const zl=zo=>zo.id==='ischios'?'Ischios/Fess.':zo.label;
+  m.classList.add('exm-on');
+  m.innerHTML=`<h2 class="exm-h">${e?'Modifier':'Nouvel'} exercice${toActive?' (raid en cours)':''}</h2>
+    <div class="exm">
       <label class="fld">Nom<input id="ex-name" value="${e?esc(e.name):''}" placeholder="Ex: Curl incliné"></label>
-      <div class="row" style="gap:10px">
-        <label class="fld" style="flex:1">Objectif (séries × reps)<input id="ex-target" value="${e?esc(e.target):'3 × 10-12'}"></label>
-        <label class="fld" style="width:90px">Séries<input id="ex-sets" type="number" min="1" max="12" value="${e?e.defSets:3}"></label>
+      <div class="exm-r3">
+        <label class="fld">Objectif<input id="ex-target" value="${e?esc(e.target):'3 × 10-12'}"></label>
+        <label class="fld">Séries<input id="ex-sets" type="number" inputmode="numeric" min="1" max="12" value="${e?e.defSets:3}"></label>
+        <label class="fld">Repos<input id="ex-rest" value="${e?esc(e.rest):'90&quot;'}" title="Formats : 2'30 · 2:30 · 90&quot; · 2 min · 2"></label>
       </div>
-      <div class="row" style="gap:10px">
-        <label class="fld" style="flex:1">Repos<input id="ex-rest" value="${e?esc(e.rest):'90&quot;'}"><span class="dim" id="ex-rest-prev" style="font-size:11px"></span></label>
-        <label class="fld" style="flex:1">Intensité<input id="ex-int" value="${e?esc(e.intensity):'RIR 1'}"></label>
-        ${toActive?'':`<label class="fld" style="width:110px">Variante<select id="ex-var">
+      <div class="exm-prev" id="ex-rest-prev"></div>
+      <div class="exm-r2${toActive?' one':''}">
+        <label class="fld">Intensité<input id="ex-int" value="${e?esc(e.intensity):'RIR 1'}"></label>
+        ${toActive?'':`<label class="fld">Variante<select id="ex-var">
           <option value="" ${!e||!e.variant?'selected':''}>A + B</option>
           <option value="A" ${e&&e.variant==='A'?'selected':''}>A seule</option>
           <option value="B" ${e&&e.variant==='B'?'selected':''}>B seule</option>
         </select></label>`}
       </div>
-      <label class="fld" style="flex-direction:row;align-items:center;gap:9px;cursor:pointer">
-        <input id="ex-bw" type="checkbox" ${exBW(e)?'checked':''} style="width:18px;height:18px;flex:0 0 auto">
-        <span>Exercice au <b>poids de corps</b> (tractions, dips, pompes…) — la case « kg » devient le <b>lest ajouté</b> (laisse vide si aucun), et le poids du corps est compté dans le volume et le record.</span></label>
-      <div><div class="dim" style="font-size:12px;margin-bottom:6px">Points de zone par série validée</div>
-        <div class="zonegrid">${ZONES.map(zo=>`<label class="fld" style="color:${zo.c}">${zo.label}<input id="ex-z-${zo.id}" type="number" min="0" max="5" value="${z[zo.id]||0}"></label>`).join('')}</div></div>
+      <label class="exm-bw" title="Tractions, dips, pompes… : la case « kg » devient le lest ajouté (vide si aucun) ; le poids du corps compte dans le volume et le record.">
+        <input id="ex-bw" type="checkbox" ${exBW(e)?'checked':''}>
+        <span><b>Poids de corps</b> · « kg » = lest ajouté (vide si aucun)</span></label>
+      <div class="exm-zt">Points de zone par série validée</div>
+      <div class="exm-z">${ZONES.map(zo=>`<label style="color:${zo.c}"><span>${zl(zo)}</span><input id="ex-z-${zo.id}" type="number" inputmode="numeric" min="0" max="5" value="${z[zo.id]||0}"></label>`).join('')}</div>
     </div>
-    <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <div class="exm-btns">
       <button class="btn ghost sm" id="ex-cancel">Annuler</button>
       <button class="btn sm" id="ex-save">Enregistrer</button>
     </div>`;
   document.getElementById('modal-bg').classList.add('show');
   const _rp=()=>{const sec=parseRest(document.getElementById('ex-rest').value);
-    document.getElementById('ex-rest-prev').textContent='→ minuteur : '+Math.floor(sec/60)+' min '+String(sec%60).padStart(2,'0')+' s (formats : 2\'30 · 2:30 · 90" · 2 min · 2)';};
+    document.getElementById('ex-rest-prev').textContent='→ minuteur du repos : '+Math.floor(sec/60)+' min '+String(sec%60).padStart(2,'0')+' s';};
   document.getElementById('ex-rest').oninput=_rp;_rp();
   document.getElementById('ex-cancel').onclick=closeModal;
   document.getElementById('ex-save').onclick=()=>{
@@ -2856,8 +2895,13 @@ function delArchive(id){
 }
 
 /* ====================== MODAL UTIL ====================== */
-function closeModal(){document.getElementById('modal-bg').classList.remove('show');}
+function closeModal(){document.getElementById('modal-bg').classList.remove('show');document.getElementById('modal').classList.remove('exm-on','bdm-on');}
 document.getElementById('modal-bg').addEventListener('click',e=>{if(e.target.id==='modal-bg')closeModal();});
+/* les classes compactes suivent le contenu : une fenêtre ouverte par-dessus une autre (confirmation, etc.) n'en hérite pas */
+new MutationObserver(()=>{const m=document.getElementById('modal');
+  m.classList.toggle('exm-on',!!m.querySelector(':scope>h2.exm-h'));
+  m.classList.toggle('bdm-on',!!m.querySelector(':scope>#bl-rows'));
+}).observe(document.getElementById('modal'),{childList:true});
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
   const ro=document.getElementById('restover');
